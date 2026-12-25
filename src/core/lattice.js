@@ -22,7 +22,8 @@ const isDigit = (ch) => ch >= '0' && ch <= '9';
 const isLatin = (ch) => (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
 
 /** Characters the network may print for the same ink. Keys are what a registered name contains. */
-const LOOKALIKE = { 0: 'OoㅇQ', 1: 'lI|', '·': 'ㆍ.', '/': '|', '.': ',·' };
+// "캡슐" (capsule) comes out as "캡슬" or "캡술" on every other photo; no registered name tells them apart.
+const LOOKALIKE = { 0: 'OoㅇQ', 1: 'lI|', '·': 'ㆍ.', '/': '|', '.': ',·', 슐: '슬술' };
 
 export class Alphabet {
   /** @param {string[]} dict  class id -> character, as returned by parseDict */
@@ -185,7 +186,7 @@ export class RowLattice {
    * Best spelling of `name` inside a frame.
    * @returns {{score:number, startStep:number, endStep:number, cut:number}} score is <= 0
    */
-  spell(name, frame, { cutPenalty = 0.8, minShare = 0.6 } = {}) {
+  spell(name, frame, { cutPenalty = 0.8, minShare = 0.6, minLetters = 5 } = {}) {
     const letters = [...name];
     const m = letters.length;
     const rows = letters.map((ch) => this.score(ch));
@@ -196,7 +197,7 @@ export class RowLattice {
     const Bs = new Int32Array(m);
     const { blank } = this;
     const { startOk, endCost, breakOk, firstStep, lastStep } = frame;
-    const least = Math.max(3, Math.ceil(m * minShare)) - 1;
+    const least = Math.max(minLetters, Math.ceil(m * minShare)) - 1; // a name cut to fewer letters is just a word
     // stopping inside a number ("...정1|0mg") would invent a strength that was not printed
     const cutCost = letters.map((ch, i) => cutPenalty * (m - 1 - i) + (/[\d./]/.test(ch) && /[\d./]/.test(letters[i + 1] || '') ? 4 : 0));
     let best = { score: -Infinity, startStep: firstStep, endStep: firstStep, cut: 0 };

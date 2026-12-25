@@ -12,48 +12,70 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Registry, ingredientGroup, featureVector, probability, FEATURES } from '../src/core/matcher.js';
 import { readBag } from '../src/core/bag.js';
+import { readSet, loadAlphabet } from './lib/read-set.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).join(' ').split('--').filter(Boolean).map((s) => { const [k, ...v] = s.trim().split(' '); return [k, v.join(' ') || true]; }));
 const setDir = args.set || 'eval/out/dev';
 const outFile = args.out || 'data/matcher-model.json';
-const targetWrong = Number(args.wrong || 0.002);   // wrong medicines accepted, as a share of accepted ones
+const modelDir = args.models || 'models';
+const targetWrong = Number(args.wrong || 0.001);   // wrong medicines accepted, as a share of accepted ones
 const root = new URL('..', import.meta.url).pathname;
 
-const registry = new Registry(JSON.parse(fs.readFileSync(path.join(root, 'data/registry.json'), 'utf8')));
-const truth = JSON.parse(fs.readFileSync(path.join(setDir, 'truth.json'), 'utf8'));
-const cache = JSON.parse(fs.readFileSync(path.join(setDir, 'ocr.json'), 'utf8'));
+const registry = new Registry(JSON.parse(fs.readFileSync(path.join(root, 'data/registry.json'), 'utf8')), { alphabet: loadAlphabet(modelDir), ...(args.options ? JSON.parse(args.options) : {}) });
+const { truth, photos } = await readSet(setDir, { modelDir, partial: Boolean(args.partial) });
 const sig = (codes) => [...new Set(codes.map(ingredientGroup))].sort().join('+');
 
+const letters = (s) => s.normalize('NFKC').replace(/[^가-힣a-z0-9]/gi, '');
+/** Was this stretch of text really (part of) that printed name, or does the ingredient match by coincidence? */
+function sameLine(text, printed) {
+  const a = letters(text); const b = letters(printed);
+  let common = 0;
+  for (let i = 0; i + 2 <= b.length; i++) if (a.includes(b.slice(i, i + 2))) common++;
+  return common >= 1 || a.length < 3;
+}
+
 const examples = [];
+let retakes = 0;
 truth.cases.forEach((c, caseIndex) => {
   for (const bag of c.bags) {
-    const want = new Set(bag.meds.map((m) => sig(m.codes)));
-    const ids = new Set(bag.meds.map((m) => m.productId));
-    const { rows, quality } = readBag(cache[bag.file].boxes, registry, { keepAll: true });
+    const { rows, quality } = readBag(photos[bag.file].boxes, registry, { keepAll: true });
+    if (quality.retake) retakes++;
     for (const row of rows) for (const m of row.matches) {
-      examples.push({ conf: m.confidence, glued: m.glued, retake: quality.retake, x: featureVector(m), y: ids.has(m.product.id) || (m.codes.length && want.has(sig(m.codes))) ? 1 : 0, lead: m.lead, fold: caseIndex % 5, text: row.text, name: m.product.name, level: bag.levelName });
+      examples.push({
+        file: bag.file, confidence: m.confidence, lead: m.lead, contradicted: m.contradicted, retake: quality.retake, x: featureVector(m), fold: caseIndex % 5,
+        y: bag.meds.some((t) => t.productId === m.product.id || (m.codes.length > 0 && sig(t.codes) === sig(m.codes) && sameLine(m.read, t.printed))) ? 1 : 0,
+        text: row.text, read: m.read, name: m.product.name, evidence: m.evidence, letters: m.letters, cut: m.cut, similarity: m.similarity, level: bag.levelName,
+      });
     }
   }
 });
 
-function fit(data, { iterations = 4000, rate = 1.0, l2 = 1e-3 } = {}) {
-  const n = FEATURES.length;
+// Newton's method on the penalised log-likelihood: a handful of steps, no learning rate to choose.
+function fit(data, l2 = 1) {
+  const n = FEATURES.length + 1;
   const w = new Array(n).fill(0);
-  let b = 0;
-  for (let it = 0; it < iterations; it++) {
-    const gw = new Array(n).fill(0);
-    let gb = 0;
+  for (let it = 0; it < 30; it++) {
+    const g = new Array(n).fill(0);
+    const H = Array.from({ length: n }, () => new Array(n).fill(0));
     for (const e of data) {
-      let z = b;
-      for (let i = 0; i < n; i++) z += w[i] * e.x[i];
-      const err = 1 / (1 + Math.exp(-z)) - e.y;
-      for (let i = 0; i < n; i++) gw[i] += err * e.x[i];
-      gb += err;
+      const x = [...e.x, 1];
+      let z = 0; for (let i = 0; i < n; i++) z += w[i] * x[i];
+      const p = 1 / (1 + Math.exp(-z)); const s = Math.max(1e-6, p * (1 - p));
+      for (let i = 0; i < n; i++) { g[i] += (e.y - p) * x[i]; for (let j = 0; j <= i; j++) H[i][j] += s * x[i] * x[j]; }
     }
-    for (let i = 0; i < n; i++) w[i] -= rate * (gw[i] / data.length + l2 * w[i]);
-    b -= rate * (gb / data.length);
+    for (let i = 0; i < n; i++) { for (let j = i + 1; j < n; j++) H[i][j] = H[j][i]; if (i < n - 1) { g[i] -= l2 * w[i]; H[i][i] += l2; } else H[i][i] += 1e-6; }
+    // solve H d = g
+    const A = H.map((r, i) => [...r, g[i]]);
+    for (let i = 0; i < n; i++) {
+      let p = i; for (let k = i + 1; k < n; k++) if (Math.abs(A[k][i]) > Math.abs(A[p][i])) p = k;
+      [A[i], A[p]] = [A[p], A[i]];
+      for (let k = 0; k < n; k++) if (k !== i) { const f = A[k][i] / A[i][i]; for (let j = i; j <= n; j++) A[k][j] -= f * A[i][j]; }
+    }
+    let step = 0;
+    for (let i = 0; i < n; i++) { const d = A[i][n] / A[i][i]; w[i] += d; step = Math.max(step, Math.abs(d)); }
+    if (step < 1e-7) break;
   }
-  return { weights: w, bias: b };
+  return { weights: w.slice(0, -1), bias: w[n - 1] };
 }
 
 // out-of-fold probabilities
@@ -62,21 +84,23 @@ for (let f = 0; f < 5; f++) {
   for (const e of examples) if (e.fold === f) e.p = probability(model, e.x);
 }
 
-const margin = registry.opt.margin;
-const minConfidence = registry.opt.minConfidence;
+const { margin, minConfidence } = registry.opt;
 // the same guards the app applies on top of the model
-const mayAccept = (e) => e.lead >= margin && e.conf >= minConfidence && !e.glued && !e.retake;
-const sorted = [...new Set(examples.map((e) => e.p))].sort((a, b) => a - b);
-// accept: the lowest threshold whose accepted set keeps wrong medicines under the target
+const mayAccept = (e) => e.lead >= margin && !e.contradicted && e.confidence >= minConfidence && !e.retake;
+// Accept: the lowest threshold that keeps wrong medicines under the target AND sits above every wrong
+// match that passed the guards by a clear distance (half of its remaining doubt).
+const guarded = examples.filter(mayAccept);
+const ps = [...new Set(guarded.map((e) => e.p))].sort((a, b) => a - b);
 let acceptAt = 1;
-for (const t of sorted) {
-  const accepted = examples.filter((e) => e.p >= t && mayAccept(e));
-  const wrong = accepted.filter((e) => !e.y).length;
-  if (accepted.length && wrong / accepted.length <= targetWrong) { acceptAt = t; break; }
+for (const t of ps) {
+  const accepted = guarded.filter((e) => e.p >= t);
+  if (accepted.length && accepted.filter((e) => !e.y).length / accepted.length <= targetWrong) { acceptAt = t; break; }
 }
+const worst = Math.max(0, ...guarded.filter((e) => !e.y && e.p < acceptAt).map((e) => e.p));
+acceptAt = Math.max(acceptAt, worst + (1 - worst) * 0.25);
 // ask: questions should be worth the user's time - at least two in three are about a real medicine
 let askAt = acceptAt;
-for (const t of sorted) {
+for (const t of [...new Set(examples.map((e) => e.p))].sort((a, b) => a - b)) {
   const asked = examples.filter((e) => e.p >= t && !(e.p >= acceptAt && mayAccept(e)));
   if (asked.length && asked.filter((e) => e.y).length / asked.length >= 2 / 3) { askAt = t; break; }
 }
@@ -84,16 +108,15 @@ askAt = Math.min(askAt, acceptAt);
 
 const model = fit(examples);
 const round = (v) => Math.round(v * 1e4) / 1e4;
-const accepted = examples.filter((e) => e.p >= acceptAt && mayAccept(e));
+const accepted = guarded.filter((e) => e.p >= acceptAt);
 const asked = examples.filter((e) => e.p >= askAt && !(e.p >= acceptAt && mayAccept(e)));
-// reliability of the out-of-fold probabilities, in ten equal-width bins
 const bins = Array.from({ length: 10 }, () => ({ n: 0, p: 0, y: 0 }));
 for (const e of examples) { const b = bins[Math.min(9, Math.floor(e.p * 10))]; b.n++; b.p += e.p; b.y += e.y; }
 const saved = {
   note: 'Logistic regression deciding whether a name match may be accepted without asking. Trained by eval/train-calibrator.mjs on the development set only.',
   features: FEATURES, weights: model.weights.map(round), bias: round(model.bias), acceptAt: round(acceptAt), askAt: round(askAt),
   trainedOn: {
-    set: path.basename(setDir), seed: truth.seed, cases: truth.cases.length, examples: examples.length, positives: examples.filter((e) => e.y).length,
+    set: path.basename(setDir), seed: truth.seed, cases: truth.cases.length, photos: truth.cases.reduce((s, c) => s + c.bags.length, 0), photosSentBack: retakes, examples: examples.length, positives: examples.filter((e) => e.y).length,
     targetWrongShare: targetWrong,
     outOfFold: {
       accepted: accepted.length, acceptedWrong: accepted.filter((e) => !e.y).length,
@@ -103,20 +126,17 @@ const saved = {
     },
   },
 };
-fs.writeFileSync(outFile, JSON.stringify(saved, null, 1) + '\n');
-if (args.curve) {
-  const guarded = examples.filter(mayAccept);
-  const negatives = guarded.filter((e) => !e.y).sort((a, b) => b.p - a.p).slice(0, 25);
-  console.log('threshold just above each wrong match -> accepted right / wrong');
-  for (const neg of negatives) console.log('  ', neg.p.toFixed(3), guarded.filter((e) => e.y && e.p > neg.p).length, '/', guarded.filter((e) => !e.y && e.p > neg.p).length, neg.level, JSON.stringify(neg.text.slice(0, 40)), '->', neg.name, 'sim', neg.x[0].toFixed(2), 'edits', Math.round(neg.x[6] * 6), 'len', Math.round(neg.x[2] * 40));
-  console.log('real medicines that pass the guards:', guarded.filter((e) => e.y).length, 'of', examples.filter((e) => e.y).length);
-  const ps = guarded.filter((e) => e.y).map((e) => e.p).sort((a, b) => a - b);
-  console.log('their probabilities: ' + [0, 0.005, 0.01, 0.02, 0.05, 0.1, 0.25, 0.5].map((q) => `p${q * 100}=${ps[Math.floor(q * (ps.length - 1))].toFixed(3)}`).join(' '));
-  for (const t of [0.45, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95]) console.log('  at', t, 'accepted right', ps.filter((v) => v >= t).length, 'wrong', guarded.filter((e) => !e.y && e.p >= t).length);
-  console.log('lowest real ones:'); for (const e of guarded.filter((x) => x.y).sort((a, b) => a.p - b.p).slice(0, 12)) console.log('  ', e.p.toFixed(3), e.level, JSON.stringify(e.text.slice(0, 50)), '->', e.name, 'sim', e.x[0].toFixed(2), 'cut', Math.round(e.x[3] * 10), 'edits', Math.round(e.x[6] * 6), 'len', Math.round(e.x[2] * 40), 'cov', e.x[5].toFixed(2));
-}
+if (!args.dry) fs.writeFileSync(outFile, JSON.stringify(saved, null, 1) + '\n');
 console.log(JSON.stringify(saved, null, 1));
-console.log('accepted but wrong (out of fold):');
-for (const e of accepted.filter((x) => !x.y).slice(0, 15)) console.log('  ', e.level, e.p.toFixed(3), JSON.stringify(e.text.slice(0, 70)), '->', e.name, e.x.map((v) => v.toFixed(2)).join(' '));
-console.log('real medicines scored lowest:');
-for (const e of examples.filter((x) => x.y).sort((a, b) => a.p - b.p).slice(0, 10)) console.log('  ', e.level, e.p.toFixed(3), JSON.stringify(e.text.slice(0, 70)), '->', e.name, e.x.map((v) => v.toFixed(2)).join(' '));
+
+if (args.curve) {
+  const show = (e) => `${e.p.toFixed(3)} ${e.level} ${JSON.stringify(e.read)} -> ${e.name} | ev ${e.evidence.toFixed(1)} lead ${e.lead.toFixed(1)} conf ${e.confidence.toFixed(2)} letters ${e.letters} cut ${e.cut} sim ${e.similarity.toFixed(2)} | ${e.file} | ${JSON.stringify(e.text.slice(0, 60))}`;
+  console.log('\nthreshold just above each wrong match that passes the guards -> accepted right / wrong');
+  for (const neg of guarded.filter((e) => !e.y).sort((a, b) => b.p - a.p).slice(0, 25)) console.log(String(guarded.filter((e) => e.y && e.p > neg.p).length).padStart(5), '/', guarded.filter((e) => !e.y && e.p > neg.p).length, ' ', show(neg));
+  const real = guarded.filter((e) => e.y).sort((a, b) => a.p - b.p);
+  console.log('\nreal medicines that pass the guards:', real.length, 'of', examples.filter((e) => e.y).length);
+  for (const t of [0.3, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.98]) console.log('  at', t, 'accepted right', real.filter((e) => e.p >= t).length, 'wrong', guarded.filter((e) => !e.y && e.p >= t).length);
+  console.log('\nlowest real ones that pass the guards:'); for (const e of real.slice(0, 15)) console.log('  ', show(e));
+  console.log('\nreal medicines the guards turn into questions, highest first:'); for (const e of examples.filter((x) => x.y && !mayAccept(x) && !x.retake).sort((a, b) => b.p - a.p).slice(0, 15)) console.log('  ', show(e));
+  console.log('\nreal medicines scored lowest:'); for (const e of examples.filter((x) => x.y).sort((a, b) => a.p - b.p).slice(0, 15)) console.log('  ', show(e));
+}

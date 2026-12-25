@@ -14,12 +14,13 @@ const toNumber = (s) => {
  * @param {string} text one line (or the row of a table) from a bag
  * @returns {{perDose?:number, unit?:string, timesPerDay?:number, days?:number, slots:string[],
  *            meal?:'before'|'after'|'between'|'with', mealMinutes?:number, asNeeded:boolean, perDay?:number}}
+ *   `slots` holds only the times of day that are printed; complete() fills in the usual ones.
  */
 export function parseDosing(text) {
-  const s = String(text || '').normalize('NFKC').replace(/\s+/g, ' ');
+  const s = String(text || '').normalize('NFKC').replace(/\s+/g, ' ').replace(/캡[슬술습을]/g, '캡슐'); // the recogniser's usual slip
   const out = { slots: [], asNeeded: false };
 
-  let m = s.match(new RegExp('1\\s*회\\s*(?:에\\s*)?' + NUM + '\\s*' + UNIT + '?'));
+  let m = s.match(new RegExp('1\\s*회\\s*(?:에\\s*)?' + NUM + '(?![\\d.]|\\s*일)\\s*' + UNIT + '?'));
   if (m && toNumber(m[1]) <= 20) { out.perDose = toNumber(m[1]); if (m[2]) out.unit = m[2]; }
   if (out.perDose === undefined) {
     // "2정씩", "1포": the unit must follow the number directly, so "5mg" or "8시간" never count as a dose
@@ -65,7 +66,6 @@ export function parseDosing(text) {
   }
   if (/필요\s*시|아플\s*때|증상\s*시|통증\s*시|열\s*날\s*때/.test(s)) out.asNeeded = true;
 
-  if (!out.slots.length && out.timesPerDay && !out.asNeeded) out.slots = defaultSlots(out.timesPerDay);
   if (out.timesPerDay === undefined && out.slots.length && !out.asNeeded) out.timesPerDay = out.slots.length;
   if (out.perDose !== undefined && out.timesPerDay !== undefined) out.perDay = Math.round(out.perDose * out.timesPerDay * 1000) / 1000;
   return out;
@@ -81,13 +81,19 @@ export function defaultSlots(timesPerDay) {
 
 export const hasDosing = (d) => d.perDose !== undefined || d.timesPerDay !== undefined || d.days !== undefined || d.slots.length > 0 || d.meal !== undefined || d.asNeeded;
 
-/** Fill what a medicine's own row does not say from an instruction that applies to the whole bag. */
-export function inherit(own, bagWide) {
+/**
+ * Fill what a medicine's own row does not say from the instruction that applies to the whole bag, then
+ * put it at the usual times of day when none are printed.
+ * @param {boolean} [ownColumns] the bag has columns for the amounts. A number missing there was not read;
+ *   it is left unknown instead of being replaced by the bag-wide instruction.
+ */
+export function complete(own, bagWide, ownColumns = false) {
   const out = { ...own, slots: [...own.slots] };
-  if (!bagWide) return out;
-  for (const key of ['timesPerDay', 'days', 'meal', 'mealMinutes']) if (out[key] === undefined && bagWide[key] !== undefined) out[key] = bagWide[key];
-  if (bagWide.slots.length && (!out.slots.length || (out.timesPerDay === bagWide.slots.length && !own.slots.length))) out.slots = [...bagWide.slots];
-  if (!out.slots.length && out.timesPerDay && !out.asNeeded) out.slots = defaultSlots(out.timesPerDay);
+  if (bagWide) {
+    for (const key of ownColumns ? ['meal', 'mealMinutes'] : ['timesPerDay', 'days', 'meal', 'mealMinutes']) if (out[key] === undefined && bagWide[key] !== undefined) out[key] = bagWide[key];
+    if (!out.slots.length && bagWide.slots.length && out.timesPerDay === bagWide.slots.length) out.slots = [...bagWide.slots];
+  }
+  if (!out.slots.length && out.timesPerDay && !out.asNeeded) { out.slots = defaultSlots(out.timesPerDay); out.slotsAssumed = true; }
   if (out.perDose !== undefined && out.timesPerDay !== undefined) out.perDay = Math.round(out.perDose * out.timesPerDay * 1000) / 1000;
   return out;
 }

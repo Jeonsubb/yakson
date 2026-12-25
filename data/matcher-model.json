@@ -1,99 +1,101 @@
 {
  "note": "Logistic regression deciding whether a name match may be accepted without asking. Trained by eval/train-calibrator.mjs on the development set only.",
  "features": [
-  "similarity",
+  "evidencePerLetter",
+  "evidence",
   "lead",
-  "length",
-  "cut",
+  "letters",
+  "missing",
   "confidence",
-  "coverage",
-  "edits"
+  "similarity"
  ],
  "weights": [
-  4.9172,
-  -0.3538,
-  4.6704,
-  -2.0143,
-  -0.004,
-  4.4165,
-  -4.4826
+  4.8756,
+  2.1588,
+  2.2234,
+  3.5528,
+  0.3,
+  -2.5072,
+  2.8191
  ],
- "bias": -4.9985,
- "acceptAt": 0.3682,
- "askAt": 0.1277,
+ "bias": -5.872,
+ "acceptAt": 0.5236,
+ "askAt": 0.0623,
  "trainedOn": {
-  "set": "eval-dev",
+  "set": "set-dev",
   "seed": 1226,
-  "cases": 300,
-  "examples": 2843,
-  "positives": 1917,
-  "targetWrongShare": 0.002,
+  "cases": 243,
+  "photos": 479,
+  "photosSentBack": 107,
+  "examples": 2372,
+  "positives": 1598,
+  "targetWrongShare": 0.001,
   "outOfFold": {
-   "accepted": 1584,
-   "acceptedWrong": 3,
-   "asked": 489,
-   "askedAboutARealMedicine": 326,
-   "realMedicinesDropped": 10,
+   "accepted": 1349,
+   "acceptedWrong": 0,
+   "asked": 364,
+   "askedAboutARealMedicine": 243,
+   "realMedicinesDropped": 6,
    "reliability": [
     {
      "bin": "0-0.1",
-     "examples": 637,
-     "meanPredicted": 0.0474,
-     "observed": 0.011
+     "examples": 734,
+     "meanPredicted": 0.0348,
+     "observed": 0.0123
     },
     {
      "bin": "0.1-0.2",
-     "examples": 191,
-     "meanPredicted": 0.1245,
-     "observed": 0.0419
+     "examples": 35,
+     "meanPredicted": 0.1337,
+     "observed": 0.2857
     },
     {
      "bin": "0.2-0.3",
-     "examples": 37,
-     "meanPredicted": 0.2725,
-     "observed": 0.0811
+     "examples": 5,
+     "meanPredicted": 0.2605,
+     "observed": 0.6
     },
     {
      "bin": "0.3-0.4",
-     "examples": 51,
-     "meanPredicted": 0.3444,
-     "observed": 0.0588
+     "examples": 10,
+     "meanPredicted": 0.3572,
+     "observed": 0.5
     },
     {
      "bin": "0.4-0.5",
-     "examples": 17,
-     "meanPredicted": 0.4528,
-     "observed": 0.4118
+     "examples": 4,
+     "meanPredicted": 0.4231,
+     "observed": 0.25
     },
     {
      "bin": "0.5-0.6",
-     "examples": 16,
-     "meanPredicted": 0.5538,
-     "observed": 0.6875
+     "examples": 12,
+     "meanPredicted": 0.5555,
+     "observed": 0.9167
     },
     {
      "bin": "0.6-0.7",
-     "examples": 16,
-     "meanPredicted": 0.6635,
-     "observed": 0.8125
+     "examples": 7,
+     "meanPredicted": 0.6651,
+     "observed": 1
     },
     {
      "bin": "0.7-0.8",
-     "examples": 32,
-     "meanPredicted": 0.7573,
-     "observed": 0.9063
+     "examples": 9,
+     "meanPredicted": 0.7556,
+     "observed": 1
     },
     {
      "bin": "0.8-0.9",
-     "examples": 163,
-     "meanPredicted": 0.8673,
-     "observed": 0.9693
+     "examples": 26,
+     "meanPredicted": 0.8543,
+     "observed": 0.7692
     },
     {
      "bin": "0.9-1",
-     "examples": 1683,
-     "meanPredicted": 0.9767,
-     "observed": 0.997
+     "examples": 1530,
+     "meanPredicted": 0.9939,
+     "observed": 0.9954
     }
    ]
   }

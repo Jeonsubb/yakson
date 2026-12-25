@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDosing, inherit, buildSchedule } from '../src/core/dosing.js';
+import { parseDosing, complete, buildSchedule } from '../src/core/dosing.js';
 
 const cases = [
   ['1회 1정 1일 3회 5일분', { perDose: 1, timesPerDay: 3, days: 5, perDay: 3 }],
@@ -27,8 +27,11 @@ for (const [text, want] of cases) {
 
 test('slots follow the printed words, otherwise the number of doses', () => {
   assert.deepEqual(parseDosing('1일 2회 아침, 저녁 식후').slots, ['morning', 'evening']);
-  assert.deepEqual(parseDosing('1정씩 1일 3회').slots, ['morning', 'noon', 'evening']);
   assert.deepEqual(parseDosing('취침 전 1정').slots, ['bedtime']);
+  assert.deepEqual(parseDosing('1정씩 1일 3회').slots, [], 'nothing printed, nothing claimed');
+  const usual = complete(parseDosing('1정씩 1일 3회'), null);
+  assert.deepEqual(usual.slots, ['morning', 'noon', 'evening']);
+  assert.equal(usual.slotsAssumed, true);
 });
 
 test('"1일" in "1일 3회" is not a number of days', () => {
@@ -46,15 +49,29 @@ test('a strength is never read as a dose', () => {
 test('a bag-wide instruction fills only what the row leaves open', () => {
   const bag = parseDosing('아침, 저녁 식후 30분에 복용하세요');
   const own = parseDosing('1정씩 2회 7일분');
-  const merged = inherit(own, bag);
+  const merged = complete(own, bag);
   assert.deepEqual(merged.slots, ['morning', 'evening']);
   assert.equal(merged.meal, 'after');
   assert.equal(merged.days, 7);
 });
 
+test('a bedtime medicine stays at bedtime when only the bag says so', () => {
+  const bag = parseDosing('복용법 : 1일 1회 취침 전');
+  assert.deepEqual(complete({ perDose: 1, timesPerDay: 1, days: 7, slots: [], asNeeded: false }, bag).slots, ['bedtime']);
+  assert.deepEqual(complete({ perDose: 1, timesPerDay: 2, days: 7, slots: [], asNeeded: false }, bag).slots, ['morning', 'evening']);
+});
+
+test('a number missing from a table is not replaced by the bag-wide instruction', () => {
+  const bag = parseDosing('복용법 : 1일 3회 아침, 점심, 저녁 식후 30분');
+  const own = { perDose: 1, days: 7, slots: [], asNeeded: false };
+  assert.equal(complete(own, bag, true).timesPerDay, undefined);
+  assert.equal(complete(own, bag, true).meal, 'after');
+  assert.equal(complete(own, bag, false).timesPerDay, 3);
+});
+
 test('schedule separates as-needed and unknown', () => {
   const s = buildSchedule([
-    { name: 'a', dosing: parseDosing('1정씩 1일 3회') },
+    { name: 'a', dosing: complete(parseDosing('1정씩 1일 3회'), null) },
     { name: 'b', dosing: parseDosing('필요시 1정') },
     { name: 'c', dosing: parseDosing('') },
   ]);

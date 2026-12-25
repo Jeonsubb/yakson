@@ -98,7 +98,7 @@ export class Registry {
       return {
         id, name: p[0], maker: this.makers[p[1]] || '', kind: p[2],
         codes, group: [...new Set(codes.map(ingredientGroup))].sort().join('+'), atc: p[4] || '',
-        canon, key: toJamo(canon), strengths: strengthTokens(canon), clinicOnly: isClinicInjection(p, codes), grams: 0, forms: null,
+        canon, printed: p[0].replace(/\([^()]*\)|\[[^\]]*\]/g, '').replace(/\s+/g, ''), key: toJamo(canon), strengths: strengthTokens(canon), clinicOnly: isClinicInjection(p, codes), grams: 0, forms: null,
       };
     });
     this._buildIndex();
@@ -204,6 +204,8 @@ export class Registry {
     const byRank = (a, b) => b.rank - a.rank || a.product.key.length - b.product.key.length;
     const contenders = near.slice(0, this.opt.rescore);
     let scored = contenders.map((c) => this._spellProduct(row, c, row.frame(from, to))).filter(Boolean);
+    // two or three letters are also ordinary words ("소변 보기" / 보기환): such a name must be there in full
+    scored = scored.filter((s) => s.letters > 3 || s.evidence > -6);
     if (!scored.length) return null;
     scored.sort(byRank);
     const best = scored[0];
@@ -214,7 +216,9 @@ export class Registry {
       const here = row.frame(a, b);
       scored = [best, ...contenders.filter((c) => c.product !== best.product).map((c) => this._spellProduct(row, c, here)).filter(Boolean).sort(byRank)];
     }
-    const sameIngredient = (p) => (best.product.group && p.group ? p.group === best.product.group : p.canon === best.product.canon);
+    // A handful of names are registered with two compositions. Nobody can tell them apart on a bag, so they
+    // count as one candidate and the codes of both are checked.
+    const sameIngredient = (p) => p.printed === best.product.printed || (best.product.group && p.group ? p.group === best.product.group : p.canon === best.product.canon);
     const rival = scored.find((s) => !sameIngredient(s.product));
     const lead = rival ? best.rank - rival.rank : 12;
 
@@ -228,10 +232,16 @@ export class Registry {
 
     const [start, end] = this._charRange(row, from, to, best);
     const used = row.chars.slice(start, end);
+    // Letters and pixels must agree. "썰레타민정" was printed "쎌레타민정"; the network's second guesses
+    // favoured "셀레타민정", another product, although the first is one stroke away and the second two.
+    const printedHere = lineKey(used.map((c) => (c.masked ? ' ' : c.ch)).join(''));
+    const edits = (p) => substringDistance(p.key, printedHere.key, printedHere.starts, printedHere.ends, 2, printedHere.breaks).distance;
+    const own = edits(best.product);
+    const contradicted = own > 0 && contenders.some((c) => !sameIngredient(c.product) && edits(c.product) < own);
     const confidence = used.reduce((s, c) => s + c.conf, 0) / used.length;
     return {
       product: best.product, evidence: best.evidence, lead, letters: best.letters, cut: best.cut, similarity: best.similarity, confidence,
-      codes, strengthRead, alternatives, start, end, items: [...new Set(used.map((c) => c.item))], read: used.map((c) => c.ch).join(''),
+      codes, strengthRead, contradicted, alternatives, start, end, items: [...new Set(used.map((c) => c.item))], read: used.map((c) => c.ch).join(''),
     };
   }
 
@@ -240,7 +250,7 @@ export class Registry {
     const model = this.model || { weights: [6, 6, 1, 1, -2, 0, 4], bias: -13, acceptAt: 0.8, askAt: 0.3 };
     m.probability = probability(model, featureVector(m));
     if (m.probability >= model.acceptAt) {
-      if (m.lead < this.opt.margin) return ['ask', 'another_ingredient_is_close'];
+      if (m.lead < this.opt.margin || m.contradicted) return ['ask', 'another_ingredient_is_close'];
       if (m.confidence < this.opt.minConfidence) return ['ask', 'line_hard_to_read'];
       return ['accepted', 'clear_match'];
     }
@@ -302,30 +312,32 @@ export class Registry {
 // plus the money lines. A box holding one of these words is not a medicine line.
 const FORM_FIELD = /환자|성명|귀하|조제일|조제약|교부번호|처방기관|처방전|발행기관|약국|약사|의원|병원|총액|부담금|보험자|계산서|영수증|복약안내|복용법|주민|전화|주소|특별시|광역시|☎|\d{2,4}-\d{3,4}-\d{4}/;
 
+// "...하지 마세요", "...줄여줍니다": the end of an instruction, never the start of a name ("아세요정" is one).
+const SENTENCE_END = /[가-힣]{0,3}(?:세요|시오|니다)(?![가-힣])/g;
+
 /**
  * Mark the characters that cannot be part of a medicine name: text in brackets (the ingredient, or a
- * class label such as "[혈압강하제]"), and boxes that hold one of the form's own fields.
+ * class label such as "[혈압강하제]"), the ends of sentences, and boxes that hold one of the form's own fields.
  */
 export function maskRow(row) {
   row.items.forEach((item, index) => {
     const chars = row.chars.filter((c) => c.item === index);
     if (FORM_FIELD.test(item.text.replace(/\s+/g, ''))) { for (const c of chars) c.masked = true; return; }
+    for (const s of item.text.matchAll(SENTENCE_END)) for (let i = s.index; i < s.index + s[0].length; i++) if (chars[i]) chars[i].masked = true;
     let depth = 0;
-    let openedAt = -1;
     chars.forEach((c, i) => {
-      if (c.ch === '(' || c.ch === '[') { if (depth === 0) openedAt = i; depth++; c.masked = true; return; }
+      if (c.ch === '(' || c.ch === '[') { depth++; c.masked = true; return; }
       if (c.ch === ')' || c.ch === ']') {
         c.masked = true;
         if (depth > 0) depth--;
-        else if (i <= 16) {
-          // the tail of an ingredient that began on the line above: "...스타틴칼슘삼수화물)"
+        else {
+          // the tail of a bracket that opened on the line above: "...스타틴칼슘삼수화물)", "...출명:이부돌시럽)"
           const head = chars.slice(0, i).map((x) => x.ch).join('');
-          if (!/\d|정|캡슐|시럽/.test(head)) for (let j = 0; j < i; j++) chars[j].masked = true;
+          if (/출명/.test(head) || (i <= 16 && !/\d|정|캡슐|시럽/.test(head))) for (let j = 0; j < i; j++) chars[j].masked = true;
         }
         return;
       }
       if (depth > 0) c.masked = true;
-      void openedAt;
     });
   });
   return row;
