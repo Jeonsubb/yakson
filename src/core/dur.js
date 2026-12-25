@@ -142,7 +142,9 @@ export class DurEngine {
         const consistent = rules.every((r) => r[1] === rules[0][1] && r[2] === rules[0][2]) && rules.length === m.codes.filter((c) => this.dur.dose[c]).length;
         let t = totals.get(name);
         if (!t) totals.set(name, (t = { name, max: rules[0][1], unit: rules[0][3], note: rules[0][4], amount: 0, meds: [], unknown: [] }));
-        if (typeof m.perDay === 'number' && consistent) { t.amount += m.perDay * rules[0][2]; t.meds.push(m.id); }
+        // Only tablets and capsules are added up: the table gives the amount per tablet. For syrups and
+        // powders the amount is per bottle, per mL or per sachet depending on the row, so no total is claimed.
+        if (typeof m.perDay === 'number' && consistent && m.codes.every(isCountable)) { t.amount += m.perDay * rules[0][2]; t.meds.push(m.id); }
         else t.unknown.push(m.id);
         if (rules[0][1] < t.max) t.max = rules[0][1];
       }
@@ -162,3 +164,6 @@ export class DurEngine {
 }
 
 const round = (x) => Math.round(x * 100) / 100;
+
+// HIRA ingredient codes end in route + form: A = by mouth, TB/TR/TE/TD/TC/TL/TO tablets, CH/CS/CR/CE capsules.
+const isCountable = (code) => /^.{6}A(T[BREDCLO]|C[HSRE])$/.test(code);

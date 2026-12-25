@@ -1,5 +1,5 @@
 {
-  "builtAt": "2026-12-25T16:42:36.830Z",
+  "builtAt": "2026-12-25T17:07:23.040Z",
   "sources": {
     "hira_ingredient": {
       "rows": 60750
@@ -34,8 +34,9 @@
     "registry": {
       "ingredientCodeInferredFromIdenticalLabel": 3633,
       "ingredientCodeInferredFromAtcStrengthForm": 752,
-      "products": 50563,
-      "withIngredientCode": 41173,
+      "sameNameMerged": 4001,
+      "products": 46562,
+      "withIngredientCode": 37687,
       "addedFromDurTablesOnly": 4655,
       "dropped": {
         "cancelled": 32813,
@@ -59,7 +60,7 @@
       "ingredientCodes": 9491
     },
     "bytes": {
-      "registry.json": 2272365,
+      "registry.json": 2136560,
       "dur.json": 1084498,
       "ingredients.json": 613869
     }

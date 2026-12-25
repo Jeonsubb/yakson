@@ -37,7 +37,8 @@ export function parseDosing(text) {
   m = s.match(/(?:1\s*일|하루|매일)\s*(?:에\s*)?(\d+)\s*(?:회|번)/) || s.match(/(?:^|[^\d])(\d+)\s*(?:회|번)\s*(?:복용|투여|씩|$|[,\s])/);
   if (m && Number(m[1]) >= 1 && Number(m[1]) <= 8) out.timesPerDay = Number(m[1]);
 
-  m = s.match(/(\d+)\s*일\s*분/) || s.match(/(?:총\s*)?(\d+)\s*일(?:간|치|동안)?(?![가-힣])/);
+  // "5일분", "총 30일", "7일간". Not "1일 3회" or the column heading "1일 횟수": there "1일" means "a day".
+  m = s.match(/(\d+)\s*일\s*[분본븐]/) || s.match(/(\d+)\s*일\s*(?:간|치|동안)/) || s.match(/(?:^|[^\d.])(\d+)\s*일(?![가-힣])(?!\s*\d+\s*(?:회|번))(?!\s*(?:횟수|투여|복용))/);
   if (m && Number(m[1]) >= 1 && Number(m[1]) <= 365) out.days = Number(m[1]);
 
   // Table layout: the three columns "amount per dose | times a day | days" arrive as bare numbers at the end of the row.

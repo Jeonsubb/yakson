@@ -253,7 +253,24 @@ for (const p of registry) {
 const before = registry.length;
 for (let i = registry.length - 1; i >= 0; i--) if (registry[i][2] === 2 && !registry[i][3].length && !registry[i][4]) registry.splice(i, 1);
 dropped.uncategorisedWithoutAnyCode = before - registry.length;
-report.counts.registry = { ingredientCodeInferredFromIdenticalLabel: inferred, ingredientCodeInferredFromAtcStrengthForm: inferredByAtc, products: registry.length, withIngredientCode: registry.filter((p) => p[3].length).length, addedFromDurTablesOnly: addedFromDur, dropped, codeFilledFromDurTables: codeFromDurOnly, masterAndDurDisagree: codeDisagree };
+// The same name can appear more than once: a reformulation, another pack size, a licence that moved to
+// another company, a maker spelled two ways, or a row that only exists in a DUR table. A bag prints the
+// name and nothing else, so these cannot be told apart there. They become one entry that carries every
+// ingredient code, and all of them are checked.
+const byName = new Map();
+let mergedDuplicates = 0;
+for (const p of registry) {
+  const first = byName.get(p[0]);
+  if (!first) { byName.set(p[0], p); continue; }
+  if (!first[3].length && p[3].length) first[1] = p[1]; // keep the maker of the row that has a code
+  for (const c of p[3]) if (!first[3].includes(c)) first[3].push(c);
+  if (!first[4] && p[4]) first[4] = p[4];
+  if (first[5] && !p[5] && p[3].length) first[5] = 0;
+  p.dead = true;
+  mergedDuplicates++;
+}
+for (let i = registry.length - 1; i >= 0; i--) if (registry[i].dead) registry.splice(i, 1);
+report.counts.registry = { ingredientCodeInferredFromIdenticalLabel: inferred, ingredientCodeInferredFromAtcStrengthForm: inferredByAtc, sameNameMerged: mergedDuplicates, products: registry.length, withIngredientCode: registry.filter((p) => p[3].length).length, addedFromDurTablesOnly: addedFromDur, dropped, codeFilledFromDurTables: codeFromDurOnly, masterAndDurDisagree: codeDisagree };
 
 // ---------------------------------------------------------------- write
 const ingredientOut = {};

@@ -31,6 +31,13 @@ test('slots follow the printed words, otherwise the number of doses', () => {
   assert.deepEqual(parseDosing('취침 전 1정').slots, ['bedtime']);
 });
 
+test('"1일" in "1일 3회" is not a number of days', () => {
+  assert.equal(parseDosing('1일 3회 아침, 점심, 저녁 식후 30분').days, undefined);
+  assert.equal(parseDosing('1일 횟수').days, undefined);
+  assert.equal(parseDosing('1일 2회 30일분').days, 30);
+  assert.equal(parseDosing('총 14일').days, 14);
+});
+
 test('a strength is never read as a dose', () => {
   assert.equal(parseDosing('글루코파지엑스알서방정500mg').perDose, undefined);
   assert.equal(parseDosing('타이레놀8시간이알서방정').perDose, undefined);
