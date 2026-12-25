@@ -58,26 +58,51 @@ export function recInput(strips) {
   return { data, dims: [strips.length, 3, HEIGHT, width] };
 }
 
+export const LATTICE_K = 8;
+
 /**
- * Greedy CTC decoding. Returns the text and, for each character, the model's confidence.
+ * Greedy CTC decoding that also keeps what the network was hesitating between.
+ *
+ * Besides the text, each line returns a small lattice: for every time step the LATTICE_K most likely
+ * characters with their log-probabilities. The matcher uses it to ask how well the pixels support a
+ * registered medicine name, instead of trusting the single best guess (see src/core/lattice.js).
  * @param {Float32Array} probs  batch * steps * classes, softmax already applied by the network
+ * @param {number[]} [validSteps] steps that carry image content; the rest of the row is padding
  */
-export function decode(probs, batch, steps, classes, dict) {
+export function decode(probs, batch, steps, classes, dict, validSteps) {
   const out = [];
+  const K = LATTICE_K;
   for (let n = 0; n < batch; n++) {
+    const S = validSteps ? Math.min(steps, validSteps[n]) : steps;
     let text = '';
     const conf = [];
+    const chars = []; // [first step, last step] of every character of `text`
+    const ids = new Uint16Array(S * K);
+    const logp = new Float32Array(S * K);
+    const rest = new Float32Array(S);
     let last = 0;
-    for (let t = 0; t < steps; t++) {
+    const topP = new Float64Array(K);
+    const topC = new Int32Array(K);
+    for (let t = 0; t < S; t++) {
       const base = (n * steps + t) * classes;
-      let best = 0;
-      let bestP = probs[base];
-      for (let c = 1; c < classes; c++) { const p = probs[base + c]; if (p > bestP) { bestP = p; best = c; } }
-      if (best !== 0 && best !== last) { text += dict[best] || ''; conf.push(bestP); }
+      topP.fill(-1);
+      for (let c = 0; c < classes; c++) {
+        const p = probs[base + c];
+        if (p <= topP[K - 1]) continue;
+        let i = K - 1;
+        while (i > 0 && topP[i - 1] < p) { topP[i] = topP[i - 1]; topC[i] = topC[i - 1]; i--; }
+        topP[i] = p; topC[i] = c;
+      }
+      let sum = 0;
+      for (let i = 0; i < K; i++) { ids[t * K + i] = topC[i]; logp[t * K + i] = Math.log(Math.max(topP[i], 1e-12)); sum += topP[i]; }
+      rest[t] = Math.log(Math.max((1 - sum) / (classes - K), 1e-12));
+      const best = topC[0];
+      if (best !== 0 && best === last) chars[chars.length - 1][1] = t;
+      if (best !== 0 && best !== last) { text += dict[best] || ''; conf.push(topP[0]); chars.push([t, t]); }
       last = best;
     }
-    const confidence = conf.length ? conf.reduce((a, b) => a + b, 0) / conf.length : 0;
-    out.push({ text, confidence, charConfidence: conf });
+    const confidence = conf.length ? conf.reduce((x, y) => x + y, 0) / conf.length : 0;
+    out.push({ text, confidence, charConfidence: conf, lattice: { steps: S, k: K, ids, logp, rest, chars } });
   }
   return out;
 }

@@ -31,7 +31,8 @@ export async function createOcr({ ort, detModel, recModel, dictText, sessionOpti
       const tensor = recInput(ids.map((k) => strips[k]));
       const out = await rec.run({ [rec.inputNames[0]]: new ort.Tensor('float32', tensor.data, tensor.dims) });
       const y = out[rec.outputNames[0]];
-      const decoded = decode(y.data, y.dims[0], y.dims[1], y.dims[2], dict);
+      const perStep = tensor.dims[3] / y.dims[1]; // pixels per time step
+      const decoded = decode(y.data, y.dims[0], y.dims[1], y.dims[2], dict, ids.map((k) => Math.ceil(strips[k].width / perStep) + 1));
       ids.forEach((k, j) => { results[k] = decoded[j]; });
       onBatch(Math.min(order.length, i + batchSize), order.length);
     }
@@ -91,14 +92,14 @@ export async function createOcr({ ort, detModel, recModel, dictText, sessionOpti
       const xs = b.quad.map((p) => p[0]);
       const ys = b.quad.map((p) => p[1]);
       return {
-        text: results[i].text, confidence: results[i].confidence, charConfidence: results[i].charConfidence,
+        text: results[i].text, confidence: results[i].confidence, charConfidence: results[i].charConfidence, lattice: results[i].lattice,
         quad: b.quad, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], detScore: b.score,
       };
     }).filter((b) => b.text.trim().length > 0);
     return { boxes, timing, size: [img.width, img.height], turned: turned % 4, image: img };
   }
 
-  return { read, dictSize: dict.length };
+  return { read, dict };
 }
 
 const width = (quad) => Math.hypot(quad[1][0] - quad[0][0], quad[1][1] - quad[0][1]);

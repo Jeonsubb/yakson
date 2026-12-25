@@ -1,42 +1,43 @@
-// Matching what was read on a bag to the official product registry.
+// Matching a photographed row to the official product registry.
 //
-// The recogniser's output is never trusted as a drug name. A stretch of text only becomes a
-// medicine when it matches a registered product, and it is accepted without asking only when
-//   1. a small calibrated model, trained on a development set, gives the match a high enough
-//      probability of being right, and
-//   2. no product with a different active ingredient matches almost as well.
+// The recogniser's output is never trusted as a drug name. For each stretch of text we
+//   1. look up registered names that share letters with it,
+//   2. score how well the pixels support each of those names (src/core/lattice.js),
+//   3. accept the best one without asking only when a small calibrated model, trained on a separate
+//      development set, finds it likely enough AND no product with a different active ingredient
+//      comes close.
 // Everything else is put to the user as a question, or dropped.
 
 import { canonical, toJamo, strengthTokens, lineKey } from './hangul.js';
+import { RowLattice, latticeFromText } from './lattice.js';
 
 export const DEFAULTS = {
   gram: 3,              // jamo n-gram size of the candidate index
-  maxCandidates: 60,    // candidates rescored per stretch of text
+  maxCandidates: 60,    // names compared as text, per stretch of a row
+  rescore: 16,          // names scored against the pixels
   minNameJamo: 7,       // shorter names are too easy to hit by accident
-  floor: 0.6,           // below this similarity a candidate is not even scored
-  margin: 0.05,         // lead required over the best candidate with another ingredient
-  gluePenalty: 2,       // edits charged when the name stops in the middle of a word
-  minConfidence: 0.82,  // the recogniser's own confidence in the line, below which nothing is accepted unasked
-  // Used when no calibration model is supplied (see data/matcher-model.json and eval/train-calibrator.mjs).
-  acceptAt: 0.9,
-  askAt: 0.74,
+  floor: 0.5,           // text similarity below which a name is not scored at all
+  perLetter: 0.15,      // nats in favour of a name for every letter it explains; settles ties for the longer name
+  margin: 2,            // nats the best name must lead any name with another active ingredient by
+  minConfidence: 0.75,  // recogniser confidence over the name, below which nothing is accepted unasked
+  noStrength: 1.5,      // nats charged for assuming that the strength was not printed
 };
 
 /** 4-character ingredient group of an HIRA ingredient code ("107602ATB" -> "1076"). */
 export const ingredientGroup = (code) => String(code).slice(0, 4);
 
-export const FEATURES = ['similarity', 'lead', 'length', 'cut', 'confidence', 'coverage', 'edits'];
+export const FEATURES = ['evidencePerLetter', 'evidence', 'lead', 'letters', 'missing', 'confidence', 'similarity'];
 
-/** The numbers the calibration model sees for one match. All are in 0..1. */
+/** What the calibration model sees of one match. All values lie in 0..1, higher is better except `missing`. */
 export function featureVector(m) {
   return [
+    1 + Math.max(-3, m.evidence / Math.max(1, m.letters)) / 3,
+    1 + Math.max(-16, m.evidence) / 16,
+    Math.min(Math.max(m.lead, 0), 8) / 8,
+    Math.min(m.letters, 14) / 14,
+    Math.min(m.cut, 6) / 6,
+    m.confidence,
     m.similarity,
-    Math.min(m.lead, 0.5) * 2,
-    Math.min(m.product.key.length, 40) / 40,
-    Math.min(m.cut || 0, 10) / 10,
-    typeof m.confidence === 'number' ? m.confidence : 1,
-    m.coverage,
-    Math.min(m.edits, 6) / 6,
   ];
 }
 
@@ -46,22 +47,58 @@ export function probability(model, features) {
   return 1 / (1 + Math.exp(-z));
 }
 
+const UNIT_FORMS = ['밀리그램', '밀리그람', 'mg', ''];
+
+/**
+ * The ways a pharmacy system may print a registered name: with or without the ingredient in brackets,
+ * the unit written out, abbreviated or left off, "캡슐" or the older "캅셀", with no strength at all.
+ */
+export function printedForms(name) {
+  let base = name.normalize('NFKC');
+  let prev;
+  do { prev = base; base = base.replace(/\([^()]*\)|\[[^[\]]*\]/g, ''); } while (base !== prev);
+  base = base.replace(/\s+/g, '');
+  const out = new Map();
+  const add = (text, strength) => { if ([...text].length >= 2 && !out.has(text)) out.set(text, strength); };
+  const unit = /(\d)(밀리그[램람]|mg)/gi;
+  const spellings = unit.test(base) ? UNIT_FORMS.map((u) => base.replace(/(\d)(밀리그[램람]|mg)/gi, `$1${u}`)) : [base];
+  for (const s of spellings) {
+    add(s, true);
+    if (/캡슐|캅셀/.test(s)) add(s.replace(/캡슐|캅셀/g, (w) => (w === '캡슐' ? '캅셀' : '캡슐')), true);
+  }
+  const bare = base.replace(/\d[\d./:,]*(밀리그[램람]|마이크로그[램람]|mcg|μg|mg|g|그램|%|밀리리터|ml)?$/i, '');
+  if (bare !== base && [...bare].length >= 3) add(bare, false);
+  return [...out].map(([text, strength]) => ({ text, strength }));
+}
+
+// Injections are given in the clinic and are not in a pill bag, except the ones people inject at home.
+const HOME_INJECTION = /펜|프리필드|솔로스타|플렉스|퀵|카트리지|오토인젝터|시린지|이노렛/;
+const INJECTION_NAME = /(주사액|주사|주)(\d.*)?$/;
+function isClinicInjection(p, codes) {
+  if (HOME_INJECTION.test(p[0])) return false;
+  if (codes.length) return codes.every((c) => c[6] === 'B');
+  return INJECTION_NAME.test(p[0].replace(/[([].*$/, '').trim());
+}
+
 export class Registry {
   /**
    * @param {{makers:string[], codes:string[], products:any[]}} data  data/registry.json
-   * @param {object} [options] overrides of DEFAULTS, and `model`: {weights, bias, acceptAt, askAt}
+   * @param {object} options  `alphabet` (from src/core/lattice.js), `model` {weights, bias, acceptAt, askAt},
+   *   and overrides of DEFAULTS
    */
   constructor(data, options = {}) {
     this.opt = { ...DEFAULTS, ...options };
     this.model = options.model || null;
+    this.alphabet = options.alphabet || null;
     this.makers = data.makers;
     this.codes = data.codes;
     this.products = data.products.map((p, id) => {
       const canon = canonical(p[0]);
+      const codes = p[3].map((i) => this.codes[i]);
       return {
         id, name: p[0], maker: this.makers[p[1]] || '', kind: p[2],
-        codes: p[3].map((i) => this.codes[i]), atc: p[4] || '',
-        canon, key: toJamo(canon), strengths: strengthTokens(canon),
+        codes, group: [...new Set(codes.map(ingredientGroup))].sort().join('+'), atc: p[4] || '',
+        canon, key: toJamo(canon), strengths: strengthTokens(canon), clinicOnly: isClinicInjection(p, codes), grams: 0, forms: null,
       };
     });
     this._buildIndex();
@@ -71,7 +108,7 @@ export class Registry {
     const n = this.opt.gram;
     const index = new Map();
     for (const p of this.products) {
-      if (p.key.length < this.opt.minNameJamo) continue;
+      if (p.key.length < this.opt.minNameJamo || p.clinicOnly) continue;
       const seen = new Set();
       for (let i = 0; i + n <= p.key.length; i++) {
         const g = p.key.slice(i, i + n);
@@ -87,121 +124,151 @@ export class Registry {
   }
 
   /** Products whose name shares the most n-grams with the text, as a share of the name. */
-  candidates(key) {
+  candidates(keys) {
     const n = this.opt.gram;
     const hits = new Map();
     const seen = new Set();
-    for (let i = 0; i + n <= key.length; i++) {
-      const g = key.slice(i, i + n);
-      if (seen.has(g)) continue;
-      seen.add(g);
-      const list = this.index.get(g);
-      if (!list) continue;
-      for (const id of list) hits.set(id, (hits.get(id) || 0) + 1);
+    for (const key of keys) {
+      for (let i = 0; i + n <= key.length; i++) {
+        const g = key.slice(i, i + n);
+        if (seen.has(g)) continue;
+        seen.add(g);
+        const list = this.index.get(g);
+        if (!list) continue;
+        for (const id of list) hits.set(id, (hits.get(id) || 0) + 1);
+      }
     }
     const scored = [];
     for (const [id, h] of hits) {
-      const p = this.products[id];
-      const share = h / p.grams;
-      if (share >= 0.4) scored.push([share, id]);
+      const share = h / this.products[id].grams;
+      if (share >= 0.35) scored.push([share, id]);
     }
     scored.sort((a, b) => b[0] - a[0]);
     return scored.slice(0, this.opt.maxCandidates).map(([, id]) => this.products[id]);
   }
 
-  /** Best product inside key[from..to), or null. */
-  _matchSpan(line, from, to) {
-    const key = line.key.slice(from, to);
-    if (key.length < this.opt.minNameJamo) return null;
-    const starts = line.starts.slice(from, to + 1);
-    const ends = line.ends.slice(from, to + 1);
-    const breaks = line.breaks ? line.breaks.slice(from, to + 1) : ends.slice();
-    starts[0] = 1;
-    ends[key.length] = 1;
-    breaks[key.length] = 1;
-    const scored = [];
-    for (const p of this.candidates(key)) {
-      const d = substringDistance(p.key, key, starts, ends, this.opt.gluePenalty, breaks);
-      const similarity = 1 - d.distance / p.key.length;
-      if (similarity >= this.opt.floor) scored.push({ product: p, similarity, ...d });
+  formsOf(p) {
+    if (!p.forms) p.forms = printedForms(p.name);
+    return p.forms;
+  }
+
+  /** The best way to spell one product inside a frame, over all the forms it may be printed in. */
+  _spellProduct(row, { product, similarity }, frame) {
+    let best = null;
+    for (const form of this.formsOf(product)) {
+      const s = row.spell(form.text, frame);
+      if (s.score === -Infinity) continue;
+      const evidence = s.score - (form.strength ? 0 : this.opt.noStrength);
+      const letters = [...form.text].length - s.cut;
+      const rank = evidence + this.opt.perLetter * letters;
+      if (!best || rank > best.rank) best = { product, similarity, ...s, evidence, letters, rank, form };
     }
+    return best;
+  }
+
+  _charRange(row, from, to, { startStep, endStep }) {
+    let start = from;
+    while (start < to - 1 && row.chars[start].last < startStep) start++;
+    let end = to;
+    while (end > start + 1 && row.chars[end - 1].first > endStep) end--;
+    return [start, end];
+  }
+
+  /** Best product among the characters [from, to) of a row, or null. */
+  _matchSegment(row, from, to) {
+    let text = '';
+    for (let i = from; i < to; i++) {
+      const c = row.chars[i];
+      if (i > from && row.chars[i - 1].item !== c.item) text += ' ';
+      text += c.masked ? ' ' : c.ch;
+    }
+    const line = lineKey(text);
+    if (line.key.length < this.opt.minNameJamo - 1) return null;
+    // letters the network was unsure about contribute their runner-up readings to the lookup
+    const keys = [line.key];
+    for (let i = from; i < to; i++) {
+      const c = row.chars[i];
+      if (c.masked || c.conf >= 0.9) continue;
+      const near = (j) => (j >= from && j < to && !row.chars[j].masked && row.chars[j].item === c.item ? row.chars[j].ch : '');
+      for (const alt of row.alternatives(i).slice(0, 3)) keys.push(toJamo(canonical(near(i - 1) + alt + near(i + 1))));
+    }
+    const near = [];
+    for (const p of this.candidates(keys)) {
+      const d = substringDistance(p.key, line.key, line.starts, line.ends, 2, line.breaks);
+      const similarity = 1 - d.distance / p.key.length;
+      if (similarity >= this.opt.floor) near.push({ product: p, similarity });
+    }
+    if (!near.length) return null;
+    near.sort((a, b) => b.similarity - a.similarity);
+
+    const byRank = (a, b) => b.rank - a.rank || a.product.key.length - b.product.key.length;
+    const contenders = near.slice(0, this.opt.rescore);
+    let scored = contenders.map((c) => this._spellProduct(row, c, row.frame(from, to))).filter(Boolean);
     if (!scored.length) return null;
-    // Best similarity first; among equals the longest name, so "타이레놀8시간이알서방정" beats "타이레놀정".
-    scored.sort((a, b) => b.similarity - a.similarity || b.product.key.length - a.product.key.length);
+    scored.sort(byRank);
     const best = scored[0];
+    // Another medicine printed elsewhere in the same row is not a rival for this stretch: score everyone
+    // else on the stretch the best name occupies.
+    if (scored.some((s) => s.endStep < best.startStep || s.startStep > best.endStep)) {
+      const [a, b] = this._charRange(row, from, to, best);
+      const here = row.frame(a, b);
+      scored = [best, ...contenders.filter((c) => c.product !== best.product).map((c) => this._spellProduct(row, c, here)).filter(Boolean).sort(byRank)];
+    }
+    const sameIngredient = (p) => (best.product.group && p.group ? p.group === best.product.group : p.canon === best.product.canon);
+    const rival = scored.find((s) => !sameIngredient(s.product));
+    const lead = rival ? best.rank - rival.rank : 12;
 
-    const groups = (p) => [...new Set(p.codes.map(ingredientGroup))].sort().join('+');
-    const bestGroups = groups(best.product);
-    const sameIngredient = (p) => (bestGroups && p.codes.length ? groups(p) === bestGroups : p.canon === best.product.canon);
-    const rival = scored.find((s) => s !== best && !sameIngredient(s.product));
-    const lead = rival ? best.similarity - rival.similarity : 1;
-
-    // Was the strength actually on the bag? "노바스크정" alone matches "노바스크정5밀리그람" well enough,
-    // but which strength it is was not read. Then every strength of that medicine is checked, and
-    // the screen says so.
-    const span = key.slice(best.start, best.end);
-    const strengthRead = best.product.strengths.every((token) => span.includes(token));
-    const tied = scored.filter((s) => sameIngredient(s.product) && (strengthRead ? best.similarity - s.similarity < 0.02 : s.similarity >= best.similarity - 0.25));
+    // Was the strength on the bag? If the name was cut before it or it was not printed, every strength of
+    // this medicine is checked, and the screen says that the strength was not read.
+    const printed = [...best.form.text].slice(0, best.letters).join('');
+    const strengthRead = !best.product.strengths.length || (best.form.strength && best.product.strengths.every((s) => canonical(printed).includes(s.replace(/[a-z%]+$/, ''))));
+    const tied = scored.filter((s) => sameIngredient(s.product) && best.rank - s.rank < (strengthRead ? 1 : 4));
     const codes = [...new Set(tied.flatMap((s) => s.product.codes))];
-    const alternatives = scored.slice(1).filter((s) => !tied.includes(s) && s.similarity >= Math.max(this.opt.floor, best.similarity - 0.25)).slice(0, 5)
-      .map((s) => ({ product: s.product, similarity: s.similarity }));
+    const alternatives = scored.filter((s) => !tied.includes(s)).slice(0, 5).map((s) => ({ product: s.product, evidence: s.evidence, similarity: s.similarity }));
+
+    const [start, end] = this._charRange(row, from, to, best);
+    const used = row.chars.slice(start, end);
+    const confidence = used.reduce((s, c) => s + c.conf, 0) / used.length;
     return {
-      product: best.product, similarity: best.similarity, edits: best.distance, glued: best.glued, cut: best.cut, lead, codes, strengthRead, alternatives,
-      start: from + best.start, end: from + best.end, coverage: Math.min(1, (best.end - best.start) / Math.max(1, line.key.length)),
+      product: best.product, evidence: best.evidence, lead, letters: best.letters, cut: best.cut, similarity: best.similarity, confidence,
+      codes, strengthRead, alternatives, start, end, items: [...new Set(used.map((c) => c.item))], read: used.map((c) => c.ch).join(''),
     };
   }
 
   /** Decide what to do with one match: accept it, ask the user, or drop it. */
   decide(m) {
-    if (this.model) {
-      m.probability = probability(this.model, featureVector(m));
-      if (m.probability >= this.model.acceptAt) {
-        if (m.lead < this.opt.margin) return ['ask', 'another_ingredient_is_close'];
-        if (m.glued) return ['ask', 'name_runs_into_other_text'];
-        if (m.confidence < this.opt.minConfidence) return ['ask', 'line_hard_to_read'];
-        return ['accepted', 'clear_match'];
-      }
-      if (m.probability >= this.model.askAt) return ['ask', 'not_sure'];
-      // a strong reading that only loses to a look-alike is still worth a question
-      if (m.similarity >= 0.9 && m.lead < this.opt.margin) return ['ask', 'another_ingredient_is_close'];
-      return [null, 'unlikely'];
+    const model = this.model || { weights: [6, 6, 1, 1, -2, 0, 4], bias: -13, acceptAt: 0.8, askAt: 0.3 };
+    m.probability = probability(model, featureVector(m));
+    if (m.probability >= model.acceptAt) {
+      if (m.lead < this.opt.margin) return ['ask', 'another_ingredient_is_close'];
+      if (m.confidence < this.opt.minConfidence) return ['ask', 'line_hard_to_read'];
+      return ['accepted', 'clear_match'];
     }
-    if (m.similarity >= this.opt.acceptAt && !m.glued) {
-      return m.lead >= this.opt.margin ? ['accepted', 'clear_match'] : ['ask', 'another_ingredient_is_close'];
-    }
-    return m.similarity >= this.opt.askAt ? ['ask', 'not_sure'] : [null, 'unlikely'];
+    if (m.probability >= model.askAt) return ['ask', 'not_sure'];
+    return [null, 'unlikely'];
   }
 
   /**
    * Every medicine named in one printed row.
-   * @param {string | {key:string, starts:Uint8Array, ends:Uint8Array, confidenceAt?:(from:number,to:number)=>number}} line
+   * @param {RowLattice | string} row
    * @param {{keepAll?:boolean}} [options] keepAll returns dropped candidates too (used to train the calibration model)
    * @returns {object[]} matches in reading order, each with status 'accepted' | 'ask' (or null with keepAll)
    */
-  matchAll(line, { keepAll = false } = {}) {
-    const text = typeof line === 'string' ? line : line.text;
-    if (typeof line === 'string') line = lineKey(line);
+  matchRow(row, { keepAll = false } = {}) {
+    if (typeof row === 'string') row = maskRow(new RowLattice([{ text: row, lattice: latticeFromText(row, this.alphabet) }], this.alphabet));
     const out = [];
-    const spans = [[0, line.key.length]];
-    while (spans.length && out.length < 12) {
-      const [from, to] = spans.pop();
-      const m = this._matchSpan(line, from, to);
+    const segments = [[0, row.chars.length]];
+    for (let guard = 0; segments.length && guard < 24; guard++) {
+      const [from, to] = segments.pop();
+      if (to - from < 2) continue;
+      const m = this._matchSegment(row, from, to);
       if (!m) continue;
-      m.confidence = line.confidenceAt ? line.confidenceAt(m.start, m.end) : 1;
       [m.status, m.reason] = this.decide(m);
-      m.text = text;
       if (m.status || keepAll) out.push(m);
       // look for further names on either side of this one
-      if (m.status || m.similarity >= 0.8) { spans.push([from, m.start]); spans.push([m.end, to]); }
+      if (m.status || m.probability >= 0.05) segments.push([from, m.start], [m.end, to]);
     }
     return out.sort((a, b) => a.start - b.start);
-  }
-
-  /** The single best medicine in a line, or null. */
-  matchLine(text) {
-    const all = this.matchAll(text);
-    if (!all.length) return null;
-    return all.sort((a, b) => (b.status === 'accepted') - (a.status === 'accepted') || b.similarity - a.similarity)[0];
   }
 
   /** Free-text search for the manual "add a medicine" box. Works on Korean names and English ingredient names. */
@@ -217,13 +284,13 @@ export class Registry {
         if (!p.codes.length) continue;
         const names = p.codes.map((c) => (ingredients[c] ? (ingredients[c][0] || ingredients[c][1] || '').toLowerCase() : ''));
         const hit = names.find((nm) => nm.startsWith(q) || nm.includes(' ' + q) || nm.includes('/' + q) || nm.includes(',' + q));
-        if (hit) out.push({ product: p, score: (hit.startsWith(q) ? 2 : 1) - p.name.length / 1000 });
+        if (hit) out.push({ product: p, score: (hit.startsWith(q) ? 2 : 1) - (p.clinicOnly ? 0.5 : 0) - p.name.length / 1000 });
       }
     } else {
       for (const p of this.products) {
         const at = p.key.indexOf(key);
         if (at < 0) continue;
-        out.push({ product: p, score: (at === 0 ? 2 : 1) + (p.codes.length ? 0.5 : 0) - p.key.length / 1000 });
+        out.push({ product: p, score: (at === 0 ? 2 : 1) + (p.codes.length ? 0.5 : 0) - (p.clinicOnly ? 0.4 : 0) - p.key.length / 1000 });
       }
     }
     out.sort((a, b) => b.score - a.score);
@@ -231,63 +298,77 @@ export class Registry {
   }
 }
 
+// Fields that Korean law requires on every dispensed bag (patient, date, pharmacy, pharmacist, address),
+// plus the money lines. A box holding one of these words is not a medicine line.
+const FORM_FIELD = /환자|성명|귀하|조제일|조제약|교부번호|처방기관|처방전|발행기관|약국|약사|의원|병원|총액|부담금|보험자|계산서|영수증|복약안내|복용법|주민|전화|주소|특별시|광역시|☎|\d{2,4}-\d{3,4}-\d{4}/;
+
 /**
- * Smallest edit distance between `needle` and a substring of `hay` (Sellers' algorithm), and where
- * that substring lies.
+ * Mark the characters that cannot be part of a medicine name: text in brackets (the ingredient, or a
+ * class label such as "[혈압강하제]"), and boxes that hold one of the form's own fields.
+ */
+export function maskRow(row) {
+  row.items.forEach((item, index) => {
+    const chars = row.chars.filter((c) => c.item === index);
+    if (FORM_FIELD.test(item.text.replace(/\s+/g, ''))) { for (const c of chars) c.masked = true; return; }
+    let depth = 0;
+    let openedAt = -1;
+    chars.forEach((c, i) => {
+      if (c.ch === '(' || c.ch === '[') { if (depth === 0) openedAt = i; depth++; c.masked = true; return; }
+      if (c.ch === ')' || c.ch === ']') {
+        c.masked = true;
+        if (depth > 0) depth--;
+        else if (i <= 16) {
+          // the tail of an ingredient that began on the line above: "...스타틴칼슘삼수화물)"
+          const head = chars.slice(0, i).map((x) => x.ch).join('');
+          if (!/\d|정|캡슐|시럽/.test(head)) for (let j = 0; j < i; j++) chars[j].masked = true;
+        }
+        return;
+      }
+      if (depth > 0) c.masked = true;
+      void openedAt;
+    });
+  });
+  return row;
+}
+
+/**
+ * Smallest edit distance between `needle` and a substring of `hay` (Sellers' algorithm).
  *
- * A row on a bag holds more than the name ("노바스크정5mg 1정 3회 5일"), so the name may sit anywhere.
- * - It may begin only where `starts` marks the beginning of a word; characters between that point
- *   and the match are charged like any other edit.
- * - Ending in the middle of a word costs `gluePenalty`.
- * - A narrow column cuts long names short. When the printed word stops (`breaks`) with at least 60%
- *   of the name matched, the missing tail is charged at half price and reported as `cut`.
- * @returns {{distance:number, start:number, end:number, glued:boolean, cut:number}}
+ * This is the cheap first pass that decides which names are worth scoring against the pixels.
+ * A row on a bag holds more than the name, so the name may sit anywhere in it. It may begin only where
+ * `starts` marks the beginning of a word, ending in the middle of a word costs `gluePenalty`, and when
+ * the printed word stops (`breaks`) with at least 60% of the name matched, the missing tail is charged
+ * at half price: narrow columns cut long names short.
+ * @returns {{distance:number, end:number}}
  */
 export function substringDistance(needle, hay, starts, ends, gluePenalty = 0, breaks = null) {
   const m = needle.length;
   const n = hay.length;
   let prev = new Uint16Array(m + 1);
   let cur = new Uint16Array(m + 1);
-  let prevStart = new Int32Array(m + 1);
-  let curStart = new Int32Array(m + 1);
   for (let i = 0; i <= m; i++) prev[i] = i;
   let best = prev[m] + (ends && !ends[0] ? gluePenalty : 0);
   let bestEnd = 0;
-  let bestStart = 0;
-  let glued = false;
-  let cut = 0;
   const least = Math.ceil(m * 0.6);
   for (let j = 1; j <= n; j++) {
-    if (!starts || starts[j]) { cur[0] = 0; curStart[0] = j; } else { cur[0] = prev[0] + 1; curStart[0] = prevStart[0]; }
+    cur[0] = !starts || starts[j] ? 0 : prev[0] + 1;
     const hc = hay.charCodeAt(j - 1);
     for (let i = 1; i <= m; i++) {
-      const cost = needle.charCodeAt(i - 1) === hc ? 0 : substitutionCost(needle[i - 1], hay[j - 1]);
+      const cost = needle.charCodeAt(i - 1) === hc ? 0 : 1;
       let v = prev[i - 1] + cost;
-      let from = prevStart[i - 1];
-      if (prev[i] + 1 < v) { v = prev[i] + 1; from = prevStart[i]; }
-      if (cur[i - 1] + 1 < v) { v = cur[i - 1] + 1; from = curStart[i - 1]; }
+      if (prev[i] + 1 < v) v = prev[i] + 1;
+      if (cur[i - 1] + 1 < v) v = cur[i - 1] + 1;
       cur[i] = v;
-      curStart[i] = from;
     }
-    const loose = ends && !ends[j];
-    const total = cur[m] + (loose ? gluePenalty : 0);
-    if (total < best) { best = total; bestEnd = j; bestStart = curStart[m]; glued = Boolean(loose); cut = 0; }
+    const total = cur[m] + (ends && !ends[j] ? gluePenalty : 0);
+    if (total < best) { best = total; bestEnd = j; }
     if (breaks && breaks[j]) {
       for (let i = least; i < m; i++) {
-        const t = cur[i] + Math.ceil((m - i) / 2);
-        if (t < best) { best = t; bestEnd = j; bestStart = curStart[i]; glued = false; cut = m - i; }
+        const v = cur[i] + Math.ceil((m - i) / 2);
+        if (v < best) { best = v; bestEnd = j; }
       }
     }
-    let t = prev; prev = cur; cur = t;
-    t = prevStart; prevStart = curStart; curStart = t;
+    const t = prev; prev = cur; cur = t;
   }
-  return { distance: best, start: bestStart, end: bestEnd, glued, cut };
-}
-
-// A digit read as another digit is a different strength, not a typo: make it expensive.
-function substitutionCost(a, b) {
-  const da = a >= '0' && a <= '9';
-  const db = b >= '0' && b <= '9';
-  if (da || db) return 3;
-  return 1;
+  return { distance: best, end: bestEnd };
 }
