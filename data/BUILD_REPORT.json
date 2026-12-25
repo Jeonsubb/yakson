@@ -1,0 +1,67 @@
+{
+  "builtAt": "2026-12-25T16:42:36.830Z",
+  "sources": {
+    "hira_ingredient": {
+      "rows": 60750
+    },
+    "usjnt_taboo": {
+      "rows": 512464
+    },
+    "hira_stdcode": {
+      "rows": 312086
+    }
+  },
+  "checks": {
+    "contraindication": {
+      "officialRows": 512464,
+      "ingredientCodePairs": 23619,
+      "rowsWhenExpandedAgain": 512464,
+      "pairsWhoseProductGridIsIncomplete": 0,
+      "pairsWithMoreThanOneReasonText": 0
+    },
+    "duplication": {
+      "rows": 15399,
+      "groups": 54,
+      "rowsWithMangledCheckCode": 939
+    },
+    "doseCeiling": {
+      "rows": 6534,
+      "rowsLeftOutAsAmbiguous": 373,
+      "codesWithRule": 1016
+    }
+  },
+  "counts": {
+    "registry": {
+      "ingredientCodeInferredFromIdenticalLabel": 3633,
+      "ingredientCodeInferredFromAtcStrengthForm": 752,
+      "products": 50563,
+      "withIngredientCode": 41173,
+      "addedFromDurTablesOnly": 4655,
+      "dropped": {
+        "cancelled": 32813,
+        "herbalOrRaw": 12696,
+        "exportOnly": 2743,
+        "uncategorisedWithoutAnyCode": 3808
+      },
+      "codeFilledFromDurTables": 0,
+      "masterAndDurDisagree": 3
+    },
+    "dur": {
+      "contraPairs": 23619,
+      "reasons": 382,
+      "elderlyCodes": 246,
+      "ageCodes": 604,
+      "pregnancyCodes": 4073,
+      "lactationCodes": 380,
+      "dupCodes": 1654,
+      "doseCodes": 1016,
+      "periodCodes": 128,
+      "ingredientCodes": 9491
+    },
+    "bytes": {
+      "registry.json": 2272365,
+      "dur.json": 1084498,
+      "ingredients.json": 613869
+    }
+  }
+}

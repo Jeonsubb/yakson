@@ -1,0 +1,20 @@
+{
+  "name": "yakson",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Reads the pill bags on the table on your own device and checks them against Korea's official drug-safety (DUR) tables.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/",
+    "build:data": "node scripts/build-data.mjs",
+    "serve": "node scripts/serve.mjs",
+    "eval": "node eval/run-eval.mjs"
+  },
+  "devDependencies": {
+    "jpeg-js": "^0.4.4",
+    "onnxruntime-node": "^1.31.1",
+    "onnxruntime-web": "^1.31.1",
+    "pngjs": "^7.0.0"
+  }
+}
