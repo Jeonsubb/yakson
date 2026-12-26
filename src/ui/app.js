@@ -3,6 +3,7 @@ import { t, setLang, lang, formatDate, number } from './i18n.js';
 import { loadPhoto, pixels, turn, toUrl, strip } from './photo.js';
 import { buildSchedule, defaultSlots } from '../core/dosing.js';
 import { daysPastSupply, differentPeople } from '../core/header.js';
+import { canSpeak, speak, hush, whenVoicesChange } from './speak.js';
 
 // ---------------------------------------------------------------- the worker
 
@@ -62,7 +63,7 @@ async function start() {
 const state = {
   profile: { age: '', pregnant: false, breastfeeding: false, ageFromBag: false },
   bags: [], manual: [], nextBag: 1, nextMed: 1,
-  loader: null, ready: null, error: null, check: null, sheetOpen: false, sampled: false, today: new Date(), highlight: null,
+  loader: null, ready: null, error: null, check: null, sheetOpen: false, reading: false, sampled: false, today: new Date(), highlight: null,
 };
 window.yakson = state; // handy for the tests and for anyone curious
 
@@ -443,7 +444,7 @@ function renderCheck() {
   const checked = ok.length - uncheckable.length;
   renderJump(stops, cares, open, checked);
   return mount(el,
-    h('h2', {}, t('results')),
+    h('div', { class: 'checkhead' }, h('h2', {}, t('results')), !busy && canSpeak() ? listenButton(list, checked) : null),
     h('div', { class: 'summary', role: 'status' },
       stops ? h('p', { class: 'stop' }, t('summaryStop', { n: stops })) : null,
       cares ? h('p', { class: 'caution' }, t('summaryCare', { n: cares })) : null,
@@ -453,6 +454,20 @@ function renderCheck() {
     list.map(card),
     h('p', { class: 'fine' }, t('checkedCount', { n: checked }), ' ', uncheckable.length ? t('uncheckable', { names: uncheckable.map((m) => m.product.short).join(', ') }) : null),
     h('p', { class: 'fine' }, t('clearNote')));
+}
+
+/** The findings as sentences: what is wrong, about which medicines, what to do. */
+function spokenCheck(list, checked) {
+  if (!list.length) return [t('summaryClear', { n: checked })];
+  return list.flatMap(({ severity, findings, meds }) => findings.slice(0, 2).flatMap((f) => describe(f, meds)).concat(severity === 'stop' ? t('actStop') : severity === 'caution' ? t('actCare') : []));
+}
+function listenButton(list, checked) {
+  return h('button', { type: 'button', class: 'quiet listen', 'aria-pressed': String(state.reading), onclick: () => {
+    if (state.reading) { state.reading = false; hush(); return renderCheck(); }
+    state.reading = true;
+    speak(spokenCheck(list, checked), () => { state.reading = false; renderCheck(); });
+    return renderCheck();
+  } }, t(state.reading ? 'quiet' : 'listen'));
 }
 
 /** On a phone the check is far below the bags: a bar at the bottom keeps it in sight. */
@@ -510,8 +525,10 @@ function renderSheet() {
       h('p', { class: 'fine' }, '환자가 약봉투를 촬영해 만든 목록이며 오독이 있을 수 있습니다. 심평원·식약처 공개자료(공공데이터포털)로 대조했습니다. 판단은 약사님께 부탁드립니다.')));
 }
 
+const SOURCE = 'https://github.com/Jeonsubb/yakson';
 function renderAbout() {
-  mount($('about'), h('h2', {}, t('about')), h('p', {}, t('about1')), h('p', { class: 'fine' }, t('data', { products: state.ready ? number(state.ready.products) : '53,888' })));
+  mount($('about'), h('h2', {}, t('about')), h('p', {}, t('about1')), h('p', {}, t('about2')),
+    h('p', { class: 'fine' }, t('data', { products: state.ready ? number(state.ready.products) : '53,888' }), ' ', h('a', { href: SOURCE }, t('code'))));
 }
 
 function renderAll() { renderIntro(); renderBags(); renderCheck(); renderPlan(); renderSheet(); renderAbout(); renderStatus(); }
@@ -520,7 +537,8 @@ function renderAll() { renderIntro(); renderBags(); renderCheck(); renderPlan();
 
 const saved = (() => { try { return localStorage.getItem('lang'); } catch { return null; } })();
 setLang(new URLSearchParams(location.search).get('lang') || saved || 'en');
-$('langswitch').addEventListener('click', () => { const next = lang() === 'en' ? 'ko' : 'en'; setLang(next); try { localStorage.setItem('lang', next); } catch { /* private mode */ } renderAll(); });
+whenVoicesChange(renderCheck);
+$('langswitch').addEventListener('click', () => { state.reading = false; hush(); const next = lang() === 'en' ? 'ko' : 'en'; setLang(next); try { localStorage.setItem('lang', next); } catch { /* private mode */ } renderAll(); });
 renderAll();
 // the bar at the bottom of a phone screen points to the check; once the check is on screen it has done its job
 new IntersectionObserver(([entry]) => $('jump').classList.toggle('there', entry.isIntersecting), { rootMargin: '-20% 0px -20% 0px' }).observe($('check'));
