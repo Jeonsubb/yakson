@@ -220,7 +220,7 @@ function renderStatus() {
   }
   if (loader.stage === 'starting') return mount(el, h('p', {}, t('starting')), h('div', { class: 'bar' }, h('i', { style: 'width:100%' })));
   const kept = 'serviceWorker' in navigator && navigator.serviceWorker.controller;
-  return mount(el, h('p', { class: 'ok' }, t(kept ? 'offlineReady' : 'onlineReady')));
+  return mount(el, h('p', { class: 'ok' }, t(kept ? (navigator.onLine ? 'offlineReady' : 'offlineNow') : 'onlineReady')));
 }
 
 function progressText(bag) {
@@ -326,7 +326,7 @@ function renderBags() {
     h('p', { class: 'fine' }, t('privacy')));
   const byName = h('div', { class: 'sheet manual' },
     state.manual.length ? h('ul', { class: 'meds' }, state.manual.map(medRow)) : null,
-    searchBox({ label: t('byName'), key: 'byname', onPick: addByName, idea: state.sampled && !state.manual.length ? t('idea') : null }));
+    searchBox({ label: t('byName'), key: 'byname', onPick: addByName, idea: state.sampled && !state.manual.length ? t(allMeds().some((m) => m.status === 'ask') ? 'ideaAsk' : 'idea') : null }));
   mount($('bags'), state.bags.map(bagSheet), add, byName);
 }
 
@@ -538,6 +538,7 @@ function renderAll() { renderIntro(); renderBags(); renderCheck(); renderPlan();
 const saved = (() => { try { return localStorage.getItem('lang'); } catch { return null; } })();
 setLang(new URLSearchParams(location.search).get('lang') || saved || 'en');
 whenVoicesChange(renderCheck);
+for (const change of ['online', 'offline']) window.addEventListener(change, renderStatus);
 $('langswitch').addEventListener('click', () => { state.reading = false; hush(); const next = lang() === 'en' ? 'ko' : 'en'; setLang(next); try { localStorage.setItem('lang', next); } catch { /* private mode */ } renderAll(); });
 renderAll();
 // the bar at the bottom of a phone screen points to the check; once the check is on screen it has done its job

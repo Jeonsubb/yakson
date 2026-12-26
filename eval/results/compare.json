@@ -1,0 +1,214 @@
+{
+ "development": {
+  "set": "set-dev",
+  "medicines": 2287,
+  "yakson": {
+   "right": 1717,
+   "wrong": 0
+  },
+  "nearestName": [
+   {
+    "threshold": 1,
+    "right": 1512,
+    "wrong": 0
+   },
+   {
+    "threshold": 0.98,
+    "right": 1512,
+    "wrong": 0
+   },
+   {
+    "threshold": 0.96,
+    "right": 1542,
+    "wrong": 0
+   },
+   {
+    "threshold": 0.94,
+    "right": 1602,
+    "wrong": 0
+   },
+   {
+    "threshold": 0.92,
+    "right": 1672,
+    "wrong": 0
+   },
+   {
+    "threshold": 0.9,
+    "right": 1694,
+    "wrong": 1
+   },
+   {
+    "threshold": 0.88,
+    "right": 1712,
+    "wrong": 1
+   },
+   {
+    "threshold": 0.86,
+    "right": 1719,
+    "wrong": 1
+   },
+   {
+    "threshold": 0.84,
+    "right": 1725,
+    "wrong": 1
+   },
+   {
+    "threshold": 0.82,
+    "right": 1725,
+    "wrong": 1
+   },
+   {
+    "threshold": 0.8,
+    "right": 1727,
+    "wrong": 1
+   },
+   {
+    "threshold": 0.78,
+    "right": 1727,
+    "wrong": 2
+   },
+   {
+    "threshold": 0.76,
+    "right": 1727,
+    "wrong": 31
+   },
+   {
+    "threshold": 0.74,
+    "right": 1728,
+    "wrong": 31
+   },
+   {
+    "threshold": 0.72,
+    "right": 1727,
+    "wrong": 32
+   },
+   {
+    "threshold": 0.7,
+    "right": 1721,
+    "wrong": 69
+   },
+   {
+    "threshold": 0.68,
+    "right": 1721,
+    "wrong": 94
+   },
+   {
+    "threshold": 0.66,
+    "right": 1717,
+    "wrong": 117
+   },
+   {
+    "threshold": 0.64,
+    "right": 1717,
+    "wrong": 117
+   },
+   {
+    "threshold": 0.62,
+    "right": 1710,
+    "wrong": 224
+   },
+   {
+    "threshold": 0.6,
+    "right": 1714,
+    "wrong": 332
+   }
+  ],
+  "chosenThreshold": 0.86
+ },
+ "tests": [
+  {
+   "set": "set-test3",
+   "medicines": 1572,
+   "yakson": {
+    "right": 1052,
+    "wrong": 0
+   },
+   "nearestName": {
+    "threshold": 0.86,
+    "right": 1040,
+    "wrong": 6,
+    "wrongCases": [
+     {
+      "file": "test-0027-1.jpg",
+      "level": "ordinary photo",
+      "read": "갈리나제정",
+      "accepted": "알리나제정(스트렙토키나제·스트렙토도르나제)",
+      "printed": [
+       "칼리나제정(칼리디노게나제)",
+       "페마자이레정9mg(페미가티닙)",
+       "푸나졸엠정150밀리그램(플루코나졸)"
+      ]
+     },
+     {
+      "file": "test-0038-0.jpg",
+      "level": "ordinary photo",
+      "read": "후루진정",
+      "accepted": "투루진정(레바미피드)",
+      "printed": [
+       "란소듀오정15/600밀리그램",
+       "써티칸정0.75밀리그람",
+       "대웅심바스타틴정20밀리그람(심바스타틴)(수출명:Starzoko20mg)",
+       "후루겐정(탈니플루메이트)",
+       "조바틴정20밀리그램"
+      ]
+     },
+     {
+      "file": "test-0060-1.jpg",
+      "level": "ordinary photo",
+      "read": "뉴백스정",
+      "accepted": "뉴빅스정(클로피도그렐황산염)",
+      "printed": [
+       "아토잘정20밀리그램(아토르바스타틴칼슘삼수화물)",
+       "에나로이정4밀리그램",
+       "뉴넥스정",
+       "본키연질캡슐(칼시트리올)"
+      ]
+     },
+     {
+      "file": "test-0098-2.jpg",
+      "level": "careful photo",
+      "read": "/릭플러스연질캡술",
+      "accepted": "리버플러스연질캡슐(카르두스마리아누스엑스)",
+      "printed": [
+       "몬테펙트정10mg(몬테루카스트나트륨)",
+       "포사롱정70밀리그램",
+       "함소아산화마그네슘정500mg",
+       "바소조신정2㎎(테라조신염산염수화물)",
+       "카르딜정1밀리그람(메실산독사조신)",
+       "퀵플러스연질캡슐"
+      ]
+     },
+     {
+      "file": "test-0145-1.jpg",
+      "level": "careful photo",
+      "read": "릭콜연질캡술",
+      "accepted": "킥콜연질캡슐",
+      "printed": [
+       "미카르디스정80밀리그램(텔미사르탄)",
+       "이루소정",
+       "퀵콜연질캡슐",
+       "휴메트린정(메틸에르고메트린말레산염)",
+       "오메틴듀오건조시럽(아목시실린수화물·묽은클라불란산칼륨(7:1))",
+       "뉴자프릴정(실라자프릴)"
+      ]
+     },
+     {
+      "file": "test-0149-1.jpg",
+      "level": "scan",
+      "read": "플로가엠듀오서방정",
+      "accepted": "플로가엠듀오서방정10/500밀리그램(다파글리플로진메트포르민)",
+      "printed": [
+       "플로가엠듀오서방정 10/1000㎎(다파글리플로진,메트포르민)",
+       "트루시타엠서방정50/750㎎"
+      ]
+     }
+    ]
+   },
+   "nearestNameExactOnly": {
+    "right": 878,
+    "wrong": 0,
+    "wrongCases": []
+   }
+  }
+ ]
+}
