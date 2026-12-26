@@ -8,7 +8,7 @@
 //      comes close.
 // Everything else is put to the user as a question, or dropped.
 
-import { canonical, toJamo, strengthTokens, lineKey } from './hangul.js';
+import { canonical, toJamo, strengthTokens, lineKey, likeness } from './hangul.js';
 import { RowLattice, latticeFromText } from './lattice.js';
 
 export const DEFAULTS = {
@@ -85,6 +85,14 @@ function isClinicInjection(p, codes) {
   return INJECTION_NAME.test(p[0].replace(/[([].*$/, '').trim());
 }
 
+const SALT_WORD = /(?:이?염산염|브롬화수소산염|브롬화물|황산염|인산염|질산염|말레산염|(?:헤미)?푸마르산염|(?:타르)?타르산염|주석산염|시트르산염|구연산염|숙신산염|아세트산염|아세테이트|초산염|베실산염|베실레이트|메실산염|메실레이트|토실산염|캄실산염|락트산염|글루콘산염|옥살산염|에실산염|나트륨|칼륨|칼슘|마그네슘|[일이삼사오반]?수화물|무수물?|메독소밀|실렉세틸)$/;
+/** "발사르탄80mg" -> "발사르탄", "시타글립틴인산염수화물" -> "시타글립틴" */
+function ingredientStem(text) {
+  let s = text.normalize('NFKC').replace(/^[^가-힣]+/, '').replace(/\d.*$/, '').replace(/[^가-힣]/g, '');
+  for (let m = s.match(SALT_WORD); m && s.length - m[0].length >= 3; m = s.match(SALT_WORD)) s = s.slice(0, -m[0].length);
+  return s;
+}
+
 export class Registry {
   /**
    * @param {{makers:string[], codes:string[], products:any[]}} data  data/registry.json
@@ -108,6 +116,20 @@ export class Registry {
       };
     });
     this._buildIndex();
+    // the active ingredients, as they stand in brackets behind the registered names
+    this.stems = new Map();
+    for (const p of this.products) for (const m of p.name.matchAll(/\(([^()]+)\)/g)) for (const part of m[1].split(/[,+·/]/)) {
+      const stem = ingredientStem(part);
+      if (stem.length >= 3 && !/(?:정|캡슐|시럽|과립|그[램람]|조합|수출.*)$/.test(stem)) { const list = this.stems.get(stem[0]) || new Set(); list.add(stem); this.stems.set(stem[0], list); }
+    }
+  }
+
+  /** Is this text the name of an active ingredient rather than of a product ("발사르탄80mg" next to the product "발사르정80mg")? */
+  isIngredient(text) {
+    const stem = ingredientStem(text);
+    if (stem.length < 3) return false;
+    const list = this.stems.get(stem[0]);
+    return Boolean(list) && (list.has(stem) || [...list].some((s) => Math.abs(s.length - stem.length) <= 1 && likeness(s, stem) >= 0.86));
   }
 
   _buildIndex() {

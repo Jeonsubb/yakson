@@ -120,3 +120,50 @@ test('a row of amounts whose name could not be read is reported, not dropped', (
   ].map((r) => r.filter(([t]) => t))), registry);
   assert.deepEqual([twice.meds.length, twice.unread.length], [2, 0]);
 });
+
+test('the ingredient printed under a name is not a second medicine, even when a product is called almost the same', () => {
+  // both were accepted as products of their own in the first scoring of the test set
+  for (const [product, ingredient, lookalike] of [['시다플로정 10/100밀리그램', '시타글립틴100mg', '시타글립정100밀리그램'], ['로디반정2.5/80밀리그램', '발사르탄80mg', '발사르정80밀리그램']]) {
+    const bag = readBag(page([[['다온약국', 60]], [['김영자 님', 60], ['조제일자 : 2026-12-05', 800]], [[product, 60]], [[ingredient, 60]], [['1정씩 1일 1회 30일분', 60]], [['리피토정10밀리그램', 60]], [['1정씩 1일 1회 30일분', 60]]]), registry);
+    assert.ok(!names(bag).some((n) => n.startsWith(lookalike.slice(0, 4)) && n !== product.replace(/\s/g, '')), `${ingredient} -> ${names(bag)}`);
+    assert.equal(bag.meds.length, 2, names(bag).join());
+  }
+});
+
+test('an ingredient name that stands alone is asked about, never accepted as a product of a similar name', () => {
+  const bag = readBag(page([[['다온약국', 60]], [['김영자 님', 60], ['조제일자 : 2026-12-05', 800]], [['발사르탄80mg', 60]], [['1정씩 1일 1회 30일분', 60]], [['리피토정10밀리그램', 60]], [['1정씩 1일 1회 30일분', 60]]]), registry);
+  for (const m of bag.meds) if (m.text.startsWith('발사르')) assert.equal(m.match.status, 'ask');
+});
+
+test('three bare numbers under the last medicine are its own and not an instruction for the whole bag', () => {
+  // the heading "횟수" was misread and the numbers of the first medicine are incomplete
+  const bag = readBag(page([
+    [['다온약국', 60]], [['김영자 님', 60], ['조제일자 : 2026-12-05', 800]], [['약품명/성분', 60], ['투약량', 700], ['읫수', 800], ['월수', 900]],
+    [['노바스크정5밀리그램', 60]], [['[혈압강하제]', 60], ['1', 710], ['30', 910]],
+    [['리피토정10밀리그램', 60]], [['[고지혈증치료제]', 60], ['1', 710], ['3', 810], ['30', 910]],
+  ]), registry);
+  assert.deepEqual(names(bag).length, 2);
+  assert.equal(bag.meds[0].dosing.timesPerDay, undefined);
+  assert.equal(bag.meds[1].dosing.timesPerDay, 3);
+});
+
+test('two rows of three numbers show the columns when the heading is unreadable', () => {
+  const bag = readBag(page([
+    [['다온약국', 60]], [['김영자 님', 60], ['조제일자 : 2026-12-05', 800]],
+    [['노바스크정5밀리그램', 60], ['1', 710], ['1', 810], ['30', 910]],
+    [['리피토정10밀리그램', 60], ['1', 710], ['2', 810], ['30', 910]],
+    [['트윈스타정40/5밀리그램', 60], ['1', 710], ['30', 910]],
+  ]), registry);
+  assert.deepEqual(bag.meds.map((m) => [m.dosing.perDose, m.dosing.timesPerDay, m.dosing.days]), [[1, 1, 30], [1, 2, 30], [1, undefined, 30]]);
+});
+
+test('money and dates never become amounts', () => {
+  const bag = readBag(page([
+    [['다온약국', 60]], [['김영자 님', 60], ['2026 11 07', 760]],
+    [['노바스크정5밀리그램', 60], ['1', 710], ['1', 810], ['30', 910]],
+    [['본인부담금', 60], ['9,450', 710]],
+    [['리피토정10밀리그램', 60], ['1', 710], ['2', 810], ['30', 910]],
+    [['총수납금액', 60], ['4.050', 710]],
+  ]), registry);
+  assert.deepEqual(bag.meds.map((m) => m.dosing.perDose), [1, 1]);
+});

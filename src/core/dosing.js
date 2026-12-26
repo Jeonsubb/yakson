@@ -2,7 +2,8 @@
 // long and when. Plain pattern matching on the recognised text; anything it
 // cannot read stays unknown and is shown as unknown, it is never filled in.
 
-const UNIT = '(정|캡슐|캅셀|포|ml|mL|㎖|cc|방울|매|개|스푼|알|tab|cap|T|C)';
+// "10 매일" is not ten sheets and "5 알파..." not five pills: a unit that begins an everyday word or a name is none
+const UNIT = '(정(?![도해기제장상확보])|캡슐|캅셀|포(?![함장도])|ml|mL|㎖|cc|방울|매(?![일우식주월끼번])|개(?![월선봉인])|스푼|알(?![가-힣]{2})|tab|cap|T|C)';
 const NUM = '(\\d+(?:\\.\\d+)?|\\d+\\s*/\\s*\\d+)';
 
 const toNumber = (s) => {
@@ -18,24 +19,32 @@ const toNumber = (s) => {
  *   `slots` holds only the times of day that are printed; complete() fills in the usual ones.
  *   `notDaily` marks medicines that are not taken every day ("주 1회"). Reading a weekly tablet as a daily
  *   one is among the most dangerous dosing mistakes there are, so such a line never yields a daily count.
+ * @param {{bareNumbers?:boolean}} [options] whether "1 3 5" at the end of a line may be read as the three amounts;
+ *   off when the caller knows where on the page the columns are
  */
-export function parseDosing(text) {
+export function parseDosing(text, { bareNumbers = true } = {}) {
   const s = String(text || '').normalize('NFKC').replace(/\s+/g, ' ').replace(/캡[슬술습을]/g, '캡슐'); // the recogniser's usual slip
   const out = { slots: [], asNeeded: false };
 
   let m = s.match(new RegExp('1\\s*회\\s*(?:에\\s*)?' + NUM + '(?![\\d.]|\\s*일)\\s*' + UNIT + '?'));
   if (m && toNumber(m[1]) <= 20) { out.perDose = toNumber(m[1]); if (m[2]) out.unit = m[2]; }
   if (out.perDose === undefined) {
-    // "2정씩", "1포": the unit must follow the number directly, so "5mg" or "8시간" never count as a dose
-    const re = new RegExp('(^|[^\\d.])' + NUM + '\\s*' + UNIT + '(?![a-zA-Z가-힣]*그[램람])\\s*(씩)?', 'g');
+    // "2정씩", "1포": the unit must follow the number directly, so "5mg" or "8시간" never count as a dose;
+    // nor does the "5mL" of a syrup's strength, "500mg/5mL"
+    const re = new RegExp('(^|[^\\d./])' + NUM + '\\s*' + UNIT + '(?![a-zA-Z가-힣]*그[램람])\\s*(씩)?', 'g');
     let best = null;
     let x;
     while ((x = re.exec(s))) {
       const value = toNumber(x[2]);
-      if (!(value > 0 && value <= 20)) continue;
+      if (!(value > 0 && value <= 20) || /^0\d/.test(x[2]) || /0\s$/.test(s.slice(0, x.index) + x[1])) continue; // "05정", "0 5정": a lost decimal point
       if (!best || (x[4] && !best[4])) best = x;
     }
     if (best) { out.perDose = toNumber(best[2]); out.unit = best[3]; }
+    else {
+      // "1캡슐씩 1일 2회" with the unit misread: the number still stands where the amount stands
+      m = s.match(/(?:^|(?<!0)\s)((?!0\d)\d+(?:\.\d+)?)\s?(?!일|회|번|시|분|주|개|년|월|차|층|호|동)[가-힣]{2,4}\s*(?:1\s*일|하루)\s*\d\s*(?:회|번)/);
+      if (m && Number(m[1]) > 0 && Number(m[1]) <= 20) out.perDose = Number(m[1]);
+    }
   }
 
   const notDaily = parseNotDaily(s);
@@ -50,11 +59,14 @@ export function parseDosing(text) {
   }
 
   // "5일분", "총 30일", "7일간". Not "1일 3회" or the column heading "1일 횟수": there "1일" means "a day".
-  m = s.match(/(\d+)\s*일\s*[분본븐]/) || s.match(/(\d+)\s*일\s*(?:간|치|동안)/) || s.match(/(?:^|[^\d.])(\d+)\s*일(?![가-힣])(?!\s*\d+\s*(?:회|번))(?!\s*(?:횟수|투여|복용))/);
+  m = s.match(/(\d+)\s*일\s*[분본븐]/) || s.match(/(\d+)\s*일\s*(?:간|치|동안)/) || s.match(/(?:^|[\s,(:·]|총|회|번)(\d+)\s*일(?![가-힣])(?!\s*\d+\s*(?:회|번))(?!\s*(?:횟수|투여|복용))/); // not the cut-off "...정300일(리그램)"
   if (m && Number(m[1]) >= (/[분본븐간치]|동안/.test(m[0]) ? 1 : 2) && Number(m[1]) <= 365) out.days = Number(m[1]);
 
+  // "1일13일분": the "회" in between was lost, and with it where one number ends and the next begins
+  if (out.timesPerDay === undefined && /(?:^|[^\d])1\s*일\s*\d{2,}\s*일/.test(s)) delete out.days;
+
   // Table layout: the three columns "amount per dose | times a day | days" arrive as bare numbers at the end of the row.
-  if (out.perDose === undefined && out.timesPerDay === undefined && !notDaily) {
+  if (bareNumbers && out.perDose === undefined && out.timesPerDay === undefined && !notDaily) {
     const tokens = s.trim().split(' ');
     const tail = [];
     while (tokens.length && /^\d+(?:\.\d+)?$/.test(tokens[tokens.length - 1])) tail.unshift(Number(tokens.pop()));
@@ -77,7 +89,8 @@ export function parseDosing(text) {
   }
   if (/필요\s*시|아플\s*때|증상\s*시|통증\s*시|열\s*날\s*때/.test(s)) out.asNeeded = true;
 
-  if (out.timesPerDay === undefined && out.slots.length && !out.asNeeded && !notDaily) out.timesPerDay = out.slots.length;
+  // "?회": the count is printed but was not read; then the times of day are not counted either
+  if (out.timesPerDay === undefined && out.slots.length && !out.asNeeded && !notDaily && !/\?\s*(?:회|번)/.test(s)) out.timesPerDay = out.slots.length;
   if (out.perDose !== undefined && out.timesPerDay !== undefined) out.perDay = Math.round(out.perDose * out.timesPerDay * 1000) / 1000;
   return out;
 }

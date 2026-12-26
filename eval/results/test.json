@@ -1,0 +1,499 @@
+{
+ "set": "set-test",
+ "split": "test",
+ "seed": 20261226,
+ "cases": 200,
+ "productPool": 14355,
+ "matcher": {
+  "gram": 3,
+  "maxCandidates": 60,
+  "rescore": 16,
+  "minNameJamo": 7,
+  "floor": 0.5,
+  "perLetter": 0.15,
+  "margin": 2,
+  "minConfidence": 0.75,
+  "minEvidence": -12,
+  "minPerLetter": -1,
+  "noStrength": 1.5,
+  "acceptAt": 0.5154,
+  "askAt": 0.1444
+ },
+ "overall": {
+  "bags": 395,
+  "medicines": 1618,
+  "photosSentBack": 132,
+  "acceptedCorrect": 63,
+  "ofWhichExactProduct": 62.2,
+  "askedWithRightAnswerOffered": 12.7,
+  "shownAsUnreadLine": 1,
+  "missedWithoutAWord": 23.2,
+  "missedCount": 376,
+  "missedOnPhotosNotSentBack": 4,
+  "rightMedicineWrongStrength": 0,
+  "wrongAccepted": 2,
+  "wrongAcceptedPer100Medicines": 0.12,
+  "needlessQuestions": 74
+ },
+ "wrongAcceptedPercentInterval95": [
+  0.03,
+  0.45
+ ],
+ "byPhotoQuality": {
+  "ordinary photo": {
+   "bags": 151,
+   "medicines": 630,
+   "photosSentBack": 25,
+   "acceptedCorrect": 78.6,
+   "ofWhichExactProduct": 77.1,
+   "askedWithRightAnswerOffered": 20,
+   "shownAsUnreadLine": 0.3,
+   "missedWithoutAWord": 1.1,
+   "missedCount": 7,
+   "missedOnPhotosNotSentBack": 1,
+   "rightMedicineWrongStrength": 0,
+   "wrongAccepted": 0,
+   "wrongAcceptedPer100Medicines": 0,
+   "needlessQuestions": 36
+  },
+  "poor photo": {
+   "bags": 110,
+   "medicines": 453,
+   "photosSentBack": 106,
+   "acceptedCorrect": 0,
+   "ofWhichExactProduct": 0,
+   "askedWithRightAnswerOffered": 16.1,
+   "shownAsUnreadLine": 2.4,
+   "missedWithoutAWord": 81.5,
+   "missedCount": 369,
+   "missedOnPhotosNotSentBack": 3,
+   "rightMedicineWrongStrength": 0,
+   "wrongAccepted": 0,
+   "wrongAcceptedPer100Medicines": 0,
+   "needlessQuestions": 34
+  },
+  "careful photo": {
+   "bags": 94,
+   "medicines": 375,
+   "photosSentBack": 1,
+   "acceptedCorrect": 97.9,
+   "ofWhichExactProduct": 97.1,
+   "askedWithRightAnswerOffered": 1.6,
+   "shownAsUnreadLine": 0.5,
+   "missedWithoutAWord": 0,
+   "missedCount": 0,
+   "missedOnPhotosNotSentBack": 0,
+   "rightMedicineWrongStrength": 0,
+   "wrongAccepted": 0,
+   "wrongAcceptedPer100Medicines": 0,
+   "needlessQuestions": 3
+  },
+  "scan": {
+   "bags": 40,
+   "medicines": 160,
+   "photosSentBack": 0,
+   "acceptedCorrect": 98.8,
+   "ofWhichExactProduct": 98.1,
+   "askedWithRightAnswerOffered": 0.6,
+   "shownAsUnreadLine": 0.6,
+   "missedWithoutAWord": 0,
+   "missedCount": 0,
+   "missedOnPhotosNotSentBack": 0,
+   "rightMedicineWrongStrength": 0,
+   "wrongAccepted": 2,
+   "wrongAcceptedPer100Medicines": 1.25,
+   "needlessQuestions": 1
+  }
+ },
+ "byLayout": {
+  "list": {
+   "bags": 102,
+   "medicines": 419,
+   "photosSentBack": 33,
+   "acceptedCorrect": 62.1,
+   "ofWhichExactProduct": 61.8,
+   "askedWithRightAnswerOffered": 12.6,
+   "shownAsUnreadLine": 0.2,
+   "missedWithoutAWord": 25.1,
+   "missedCount": 105,
+   "missedOnPhotosNotSentBack": 0,
+   "rightMedicineWrongStrength": 0,
+   "wrongAccepted": 0,
+   "wrongAcceptedPer100Medicines": 0,
+   "needlessQuestions": 17
+  },
+  "front": {
+   "bags": 35,
+   "medicines": 141,
+   "photosSentBack": 9,
+   "acceptedCorrect": 66.7,
+   "ofWhichExactProduct": 65.2,
+   "askedWithRightAnswerOffered": 6.4,
+   "shownAsUnreadLine": 0,
+   "missedWithoutAWord": 27,
+   "missedCount": 38,
+   "missedOnPhotosNotSentBack": 4,
+   "rightMedicineWrongStrength": 0,
+   "wrongAccepted": 0,
+   "wrongAcceptedPer100Medicines": 0,
+   "needlessQuestions": 4
+  },
+  "modern": {
+   "bags": 103,
+   "medicines": 428,
+   "photosSentBack": 46,
+   "acceptedCorrect": 54.7,
+   "ofWhichExactProduct": 53.7,
+   "askedWithRightAnswerOffered": 16.8,
+   "shownAsUnreadLine": 0.9,
+   "missedWithoutAWord": 27.6,
+   "missedCount": 118,
+   "missedOnPhotosNotSentBack": 0,
+   "rightMedicineWrongStrength": 0,
+   "wrongAccepted": 2,
+   "wrongAcceptedPer100Medicines": 0.47,
+   "needlessQuestions": 21
+  },
+  "table": {
+   "bags": 86,
+   "medicines": 349,
+   "photosSentBack": 19,
+   "acceptedCorrect": 75.9,
+   "ofWhichExactProduct": 75.1,
+   "askedWithRightAnswerOffered": 7.4,
+   "shownAsUnreadLine": 0.9,
+   "missedWithoutAWord": 15.8,
+   "missedCount": 55,
+   "missedOnPhotosNotSentBack": 0,
+   "rightMedicineWrongStrength": 0,
+   "wrongAccepted": 0,
+   "wrongAcceptedPer100Medicines": 0,
+   "needlessQuestions": 13
+  },
+  "receipt": {
+   "bags": 36,
+   "medicines": 147,
+   "photosSentBack": 12,
+   "acceptedCorrect": 61.2,
+   "ofWhichExactProduct": 60.5,
+   "askedWithRightAnswerOffered": 17.7,
+   "shownAsUnreadLine": 4.8,
+   "missedWithoutAWord": 16.3,
+   "missedCount": 24,
+   "missedOnPhotosNotSentBack": 0,
+   "rightMedicineWrongStrength": 0,
+   "wrongAccepted": 0,
+   "wrongAcceptedPer100Medicines": 0,
+   "needlessQuestions": 5
+  },
+  "cards": {
+   "bags": 33,
+   "medicines": 134,
+   "photosSentBack": 13,
+   "acceptedCorrect": 57.5,
+   "ofWhichExactProduct": 56,
+   "askedWithRightAnswerOffered": 14.9,
+   "shownAsUnreadLine": 0.7,
+   "missedWithoutAWord": 26.9,
+   "missedCount": 36,
+   "missedOnPhotosNotSentBack": 0,
+   "rightMedicineWrongStrength": 0,
+   "wrongAccepted": 0,
+   "wrongAcceptedPer100Medicines": 0,
+   "needlessQuestions": 14
+  }
+ },
+ "whyItAsked": {
+  "not_sure": 25,
+  "line_hard_to_read": 74,
+  "photo_hard_to_read": 111,
+  "another_ingredient_is_close": 27
+ },
+ "dosingReadCorrectly": {
+  "perDose": {
+   "correct": 795,
+   "of": 926,
+   "percent": 85.9,
+   "wrongValue": 6
+  },
+  "timesPerDay": {
+   "correct": 930,
+   "of": 1020,
+   "percent": 91.2,
+   "wrongValue": 18
+  },
+  "days": {
+   "correct": 935,
+   "of": 1020,
+   "percent": 91.7,
+   "wrongValue": 7
+  }
+ },
+ "headerReadCorrectly": {
+  "age": {
+   "correct": 112,
+   "of": 188,
+   "percent": 59.6,
+   "wrongValue": 1
+  },
+  "dispensed": {
+   "correct": 288,
+   "of": 395,
+   "percent": 72.9,
+   "wrongValue": 3
+  },
+  "pharmacy": {
+   "correct": 324,
+   "of": 395,
+   "percent": 82,
+   "wrongValue": 23
+  },
+  "phone": {
+   "correct": 169,
+   "of": 395,
+   "percent": 42.8,
+   "wrongValue": 0
+  }
+ },
+ "warnings": {
+  "withoutAnyConfirmation": {
+   "all": {
+    "tp": 301,
+    "fn": 248,
+    "fp": 7,
+    "recall": 54.8,
+    "precision": 97.7
+   },
+   "byType": {
+    "same_ingredient": {
+     "tp": 27,
+     "fn": 30,
+     "fp": 0,
+     "recall": 47.4,
+     "precision": 100
+    },
+    "dose_shared": {
+     "tp": 13,
+     "fn": 10,
+     "fp": 0,
+     "recall": 56.5,
+     "precision": 100
+    },
+    "contraindicated_pair": {
+     "tp": 20,
+     "fn": 21,
+     "fp": 0,
+     "recall": 48.8,
+     "precision": 100
+    },
+    "elderly_caution": {
+     "tp": 43,
+     "fn": 32,
+     "fp": 0,
+     "recall": 57.3,
+     "precision": 100
+    },
+    "duplicate_class": {
+     "tp": 107,
+     "fn": 92,
+     "fp": 4,
+     "recall": 53.8,
+     "precision": 96.4
+    },
+    "dose_over": {
+     "tp": 62,
+     "fn": 48,
+     "fp": 3,
+     "recall": 56.4,
+     "precision": 95.4
+    },
+    "duration": {
+     "tp": 20,
+     "fn": 11,
+     "fp": 0,
+     "recall": 64.5,
+     "precision": 100
+    },
+    "age_contraindicated": {
+     "tp": 9,
+     "fn": 4,
+     "fp": 0,
+     "recall": 69.2,
+     "precision": 100
+    }
+   }
+  },
+  "afterAnsweringTheQuestions": {
+   "all": {
+    "tp": 353,
+    "fn": 196,
+    "fp": 9,
+    "recall": 64.3,
+    "precision": 97.5
+   },
+   "byType": {
+    "same_ingredient": {
+     "tp": 34,
+     "fn": 23,
+     "fp": 0,
+     "recall": 59.6,
+     "precision": 100
+    },
+    "dose_shared": {
+     "tp": 14,
+     "fn": 9,
+     "fp": 1,
+     "recall": 60.9,
+     "precision": 93.3
+    },
+    "contraindicated_pair": {
+     "tp": 24,
+     "fn": 17,
+     "fp": 0,
+     "recall": 58.5,
+     "precision": 100
+    },
+    "elderly_caution": {
+     "tp": 54,
+     "fn": 21,
+     "fp": 0,
+     "recall": 72,
+     "precision": 100
+    },
+    "duplicate_class": {
+     "tp": 127,
+     "fn": 72,
+     "fp": 4,
+     "recall": 63.8,
+     "precision": 96.9
+    },
+    "dose_over": {
+     "tp": 67,
+     "fn": 43,
+     "fp": 4,
+     "recall": 60.9,
+     "precision": 94.4
+    },
+    "duration": {
+     "tp": 23,
+     "fn": 8,
+     "fp": 0,
+     "recall": 74.2,
+     "precision": 100
+    },
+    "age_contraindicated": {
+     "tp": 10,
+     "fn": 3,
+     "fp": 0,
+     "recall": 76.9,
+     "precision": 100
+    }
+   }
+  }
+ },
+ "warningsWhenEveryPhotoWasGoodEnough": {
+  "all": {
+   "tp": 220,
+   "fn": 10,
+   "fp": 6,
+   "recall": 95.7,
+   "precision": 97.3
+  },
+  "byType": {
+   "same_ingredient": {
+    "tp": 29,
+    "fn": 1,
+    "fp": 0,
+    "recall": 96.7,
+    "precision": 100
+   },
+   "dose_shared": {
+    "tp": 11,
+    "fn": 0,
+    "fp": 1,
+    "recall": 100,
+    "precision": 91.7
+   },
+   "duplicate_class": {
+    "tp": 76,
+    "fn": 3,
+    "fp": 4,
+    "recall": 96.2,
+    "precision": 95
+   },
+   "dose_over": {
+    "tp": 36,
+    "fn": 6,
+    "fp": 1,
+    "recall": 85.7,
+    "precision": 97.3
+   },
+   "age_contraindicated": {
+    "tp": 7,
+    "fn": 0,
+    "fp": 0,
+    "recall": 100,
+    "precision": 100
+   },
+   "contraindicated_pair": {
+    "tp": 20,
+    "fn": 0,
+    "fp": 0,
+    "recall": 100,
+    "precision": 100
+   },
+   "duration": {
+    "tp": 14,
+    "fn": 0,
+    "fp": 0,
+    "recall": 100,
+    "precision": 100
+   },
+   "elderly_caution": {
+    "tp": 27,
+    "fn": 0,
+    "fp": 0,
+    "recall": 100,
+    "precision": 100
+   }
+  }
+ },
+ "secondsPerPhotoInNode": 9.57,
+ "matchingMsPerPhoto": 114,
+ "wrongAcceptedCases": [
+  {
+   "file": "test-0173-0.jpg",
+   "level": "scan",
+   "read": "시타글립틴100mg",
+   "accepted": "시타글립정100밀리그램(시타글립틴인산염)",
+   "probability": 0.975,
+   "evidence": -8,
+   "lead": 5.55,
+   "confidence": 0.967,
+   "printed": [
+    "에바스크정(암로디핀베실산염)",
+    "시다플로정 10/100밀리그램(다파글리플로진,시타글립틴)",
+    "메섹신정(메틸올세팔렉신리시네이트)",
+    "리피논정40밀리그램"
+   ]
+  },
+  {
+   "file": "test-0189-2.jpg",
+   "level": "scan",
+   "read": "발사르탄80mg",
+   "accepted": "발사르정80밀리그램(발사르탄)",
+   "probability": 0.954,
+   "evidence": -8,
+   "lead": 12.95,
+   "confidence": 0.973,
+   "printed": [
+    "로디반정2.5/80밀리그램(암로디핀베실산염,발사르탄)",
+    "에소카정20/600밀리그램",
+    "타미비어캡슐75밀리그램(오셀타미비르인산염)",
+    "글리텍엠정 2/500밀리그램",
+    "슈퍼피린캡슐75/75mg"
+   ]
+  }
+ ],
+ "wrongStrengthCases": []
+}

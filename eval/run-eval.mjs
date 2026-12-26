@@ -38,7 +38,7 @@ const wrongDose = { perDose: 0, timesPerDay: 0, days: 0 };
 const header = { age: [0, 0, 0], dispensed: [0, 0, 0], pharmacy: [0, 0, 0], phone: [0, 0, 0] };
 const findings = { auto: {}, confirmed: {}, kept: {} };
 const photoSentBack = new Set();
-const wrong = []; const wrongStrength = []; const missedList = []; const reasons = {};
+const wrong = []; const wrongStrength = []; const missedList = []; const wrongDoses = []; const reasons = {};
 let msSum = 0; let matchMs = 0;
 
 function scoreFindings(bucket, want, got) {
@@ -99,7 +99,7 @@ for (const c of truth.cases) {
           hit.taken = true;
           add(hit.productId === m.product.id ? 'exact' : 'sameIngredient');
           if (!hit.codes.some((x) => m.codes.includes(x))) { add('wrongStrength'); wrongStrength.push({ file: bag.file, printed: hit.printed, read: med.text, accepted: m.product.name }); }
-          const field = (name, got, want) => { dosing[name][1]++; if (got === want) dosing[name][0]++; else if (got !== undefined) wrongDose[name]++; };
+          const field = (name, got, want) => { dosing[name][1]++; if (got === want) dosing[name][0]++; else if (got !== undefined) { wrongDose[name]++; wrongDoses.push({ file: bag.file, level: bag.levelName, template: bag.template, retake: quality.retake, name: hit.printed, field: name, got, want, lines: rows.map((r) => r.text) }); } };
           if (printsDose) field('perDose', med.dosing.perDose, hit.perDose);
           field('timesPerDay', med.dosing.timesPerDay, hit.timesPerDay);
           field('days', med.dosing.days, hit.days);
@@ -175,6 +175,7 @@ const report = {
 };
 if (args.report) fs.writeFileSync(args.report, JSON.stringify(report, null, 1) + '\n');
 if (args.misses) fs.writeFileSync(args.misses, JSON.stringify(missedList, null, 1));
+if (args.doses) fs.writeFileSync(args.doses, JSON.stringify(wrongDoses, null, 1));
 const { wrongAcceptedCases, wrongStrengthCases, ...brief } = report;
 console.log(JSON.stringify(brief, null, 1));
 console.log('wrong accepted:', JSON.stringify(wrongAcceptedCases.slice(0, 12), null, 1));

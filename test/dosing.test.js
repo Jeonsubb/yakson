@@ -111,3 +111,21 @@ test('counts written as words, and "lowering" is not "noon"', () => {
   assert.deepEqual(parseDosing('혈압을 낮추는 약입니다').slots, []);
   assert.deepEqual(parseDosing('낮에 1정').slots, ['noon']);
 });
+
+test('strengths, everyday words and cut-off units are not amounts', () => {
+  assert.equal(parseDosing('설타몬건조시럽500mg/5mL').perDose, undefined);
+  assert.equal(parseDosing('뉴펙스듀오정5mg/10 매일 같은 시간에 복용하세요').perDose, undefined);
+  assert.equal(parseDosing('시알롱기정20mg 2 5 알파타시드에이치알정600').perDose, undefined);
+  assert.equal(parseDosing('천우코프캡슐300일').days, undefined); // "300밀리그램", cut and misread
+  assert.equal(parseDosing('1일3회7일').days, 7);
+});
+
+test('a lost decimal point or a lost word leaves the amount open', () => {
+  assert.equal(parseDosing('05정씩 1일 3회').perDose, undefined);
+  assert.equal(parseDosing('0 5정씩 1일 3회').perDose, undefined);
+  assert.equal(parseDosing('0.5정씩 1일 3회').perDose, 0.5);
+  assert.equal(parseDosing('1일13일분').days, undefined);
+  assert.equal(parseDosing('1컵슬씩 1일 2회 3일분').perDose, 1);
+  assert.equal(parseDosing('3일분 1일 2회').perDose, undefined);
+  assert.equal(parseDosing('1일?회 5일분 (저녁)').timesPerDay, undefined);
+});
