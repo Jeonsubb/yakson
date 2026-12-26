@@ -95,6 +95,17 @@ test('medicines that are not taken every day never get a daily count', () => {
   assert.equal(parseDosing('소주 1회').notDaily, undefined);
 });
 
+test('"1회" on its own means per dose, not once a day', () => {
+  assert.equal(parseDosing('약품명 1회 투약량 1일 횟수 총일수 복약안내').timesPerDay, undefined);
+  assert.equal(parseDosing('1회 투약량').timesPerDay, undefined);
+  assert.equal(parseDosing('1회 복용량').timesPerDay, undefined);
+  assert.deepEqual([parseDosing('1회 2정').perDose, parseDosing('1회 2정').timesPerDay], [2, undefined]);
+  assert.equal(parseDosing('1회 2정 1일 3회').timesPerDay, 3);
+  assert.equal(parseDosing('1회 30일분').timesPerDay, 1);
+  assert.equal(parseDosing('3회 5일분').timesPerDay, 3);
+  assert.equal(parseDosing('복용법: 1일3회아침,점심,저녁식후30분').timesPerDay, 3);
+});
+
 test('counts written as words, and "lowering" is not "noon"', () => {
   assert.equal(parseDosing('하루 세 번 식후 30분').timesPerDay, 3);
   assert.deepEqual(parseDosing('혈압을 낮추는 약입니다').slots, []);

@@ -21,6 +21,7 @@ export const DEFAULTS = {
   margin: 2,            // nats the best name must lead any name with another active ingredient by
   minConfidence: 0.75,  // recogniser confidence over the name, below which nothing is accepted unasked
   minEvidence: -12,     // nats below which the pixels rather say something else, whatever the other signs are
+  minPerLetter: -1,     // the same per letter, for short names
   noStrength: 1.5,      // nats charged for assuming that the strength was not printed
 };
 
@@ -265,7 +266,7 @@ export class Registry {
     m.probability = probability(model, featureVector(m));
     if (m.probability >= model.acceptAt) {
       if (m.lead < this.opt.margin || m.contradicted) return ['ask', 'another_ingredient_is_close'];
-      if (m.confidence < this.opt.minConfidence || m.evidence < this.opt.minEvidence) return ['ask', 'line_hard_to_read'];
+      if (m.confidence < this.opt.minConfidence || m.evidence < this.opt.minEvidence || m.evidence / Math.max(1, m.letters) < this.opt.minPerLetter) return ['ask', 'line_hard_to_read'];
       return ['accepted', 'clear_match'];
     }
     if (m.probability >= model.askAt) return ['ask', 'not_sure'];
@@ -330,14 +331,21 @@ const FORM_FIELD = /환자|성명|귀하|조제일|조제약|교부번호|처방
 // "...하지 마세요", "...줄여줍니다": the end of an instruction, never the start of a name ("아세요정" is one).
 const SENTENCE_END = /[가-힣]{0,3}(?:세요|시오|니다)(?![가-힣])/g;
 
+// People are named on every bag, and some names are one letter away from a medicine ("황명수", "활명수").
+const NAME_LABEL = /(?:성명|환자|환자명|환자정보|이름|약사|대표|대표자)[:：]?$/;
+const PERSON = /^[가-힣]{2,4}(?:님|귀하)?$/;
+const PERSON_FACTS = /^[가-힣]{2,4}(?:님|귀하|\((?:남|여|만))/;
+
 /**
  * Mark the characters that cannot be part of a medicine name: text in brackets (the ingredient, or a
  * class label such as "[혈압강하제]"), the ends of sentences, and boxes that hold one of the form's own fields.
  */
 export function maskRow(row) {
+  const bare = row.items.map((item) => item.text.replace(/\s+/g, ''));
   row.items.forEach((item, index) => {
     const chars = row.chars.filter((c) => c.item === index);
-    if (FORM_FIELD.test(item.text.replace(/\s+/g, ''))) { for (const c of chars) c.masked = true; return; }
+    const person = PERSON_FACTS.test(bare[index]) || (PERSON.test(bare[index]) && (NAME_LABEL.test(bare[index - 1] || '') || /^(?:님|귀하|\((?:남|여|만))/.test(bare[index + 1] || '')));
+    if (person || FORM_FIELD.test(bare[index])) { for (const c of chars) c.masked = true; return; }
     for (const s of item.text.matchAll(SENTENCE_END)) for (let i = s.index; i < s.index + s[0].length; i++) if (chars[i]) chars[i].masked = true;
     let depth = 0;
     chars.forEach((c, i) => {

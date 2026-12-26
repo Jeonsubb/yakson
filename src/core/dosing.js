@@ -41,7 +41,10 @@ export function parseDosing(text) {
   const notDaily = parseNotDaily(s);
   if (notDaily) out.notDaily = notDaily;
   else {
-    m = s.match(/(?:1\s*일|하루|매일)\s*(?:에\s*)?(\d+|한|두|세|네)\s*(?:회|번|차례)/) || s.match(/(?:^|[^\d])(\d+)\s*(?:회|번)\s*(?:복용|투여|씩|$|[,\s]|\d+\s*일)/);
+    // Without "a day" in front, "1회" means "per dose" ("1회 투약량", "1회 2정"), so only "1회 30일분" counts as once a day.
+    m = s.match(/(?:1\s*일|하루|매일)\s*(?:에\s*)?(\d+|한|두|세|네)\s*(?:회|번|차례)/)
+      || s.match(/(?:^|[^\d])([2-8])\s*(?:회|번)\s*(?:복용(?!량)|투여(?!량)|씩|$|[,\s]|\d+\s*일)/)
+      || s.match(/(?:^|[^\d])(1)\s*회\s*\d+\s*일\s*[분본븐]/);
     const times = m ? COUNT[m[1]] || Number(m[1]) : 0;
     if (times >= 1 && times <= 8) out.timesPerDay = times;
   }

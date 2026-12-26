@@ -11,8 +11,8 @@ import { readHeader } from './core/header.js';
 
 const base = new URL('..', import.meta.url);
 const FILES = [
-  ['registry', 'data/registry.json', 3377328], ['dur', 'data/dur.json', 1261049], ['ingredients', 'data/ingredients.json', 655255],
-  ['notes', 'data/notes.en.json', 327078], ['model', 'data/matcher-model.json', 3000], ['aliases', 'data/aliases.json', 3000],
+  ['registry', 'data/registry.json', 3963139], ['dur', 'data/dur.json', 1261049], ['ingredients', 'data/ingredients.json', 709064],
+  ['notes', 'data/notes.en.json', 327078], ['model', 'data/matcher-model.json', 1881], ['aliases', 'data/aliases.json', 4314],
   ['dict', 'models/rec_korean_dict.txt', 47451], ['det', 'models/det.onnx', 4819576], ['rec', 'models/rec_korean.onnx', 13401252],
 ];
 
@@ -100,7 +100,7 @@ async function read({ image }) {
   const bag = readBag(out.boxes, registry);
   const matching = performance.now() - t;
   return {
-    size: out.size, turned: out.turned, quality: bag.quality, header: readHeader(bag.rows), bagDosing: bag.bagDosing,
+    size: out.size, turned: out.turned, quality: bag.quality, header: readHeader(bag.rows, { today: new Date() }), bagDosing: bag.bagDosing,
     lines: out.boxes.map((b) => ({ quad: b.quad, text: b.text, confidence: b.confidence })),
     meds: bag.meds.map((m) => ({ quad: m.quad, box: m.box, text: m.text, dosing: m.dosing, match: publicMatch(m.match) })),
     unread: bag.unread.map((u) => ({ quad: u.quad, box: u.box, text: u.text, dosing: u.dosing })),

@@ -35,7 +35,7 @@ function homography(from, to) {
   return [...h, 1];
 }
 
-export function photograph(bagCanvas, r, levelIndex, { zoom = 1 } = {}) {
+export function photograph(bagCanvas, r, levelIndex, { zoom = 1, table: tableColour = null, lift = 0 } = {}) {
   const L = LEVELS[levelIndex];
   const bw = bagCanvas.width; const bh = bagCanvas.height;
   const src = bagCanvas.getContext('2d').getImageData(0, 0, bw, bh).data;
@@ -50,7 +50,8 @@ export function photograph(bagCanvas, r, levelIndex, { zoom = 1 } = {}) {
     return [cx + x * Math.cos(angle) - y * Math.sin(angle) + jx, cy + x * Math.sin(angle) + y * Math.cos(angle) + jy];
   });
   const h = homography(corners, [[0, 0], [bw, 0], [bw, bh], [0, bh]]); // photo -> bag
-  const table = r.pick(TABLES);
+  const picked = r.pick(TABLES);
+  const table = tableColour || picked;
   const out = new Float32Array(W * H * 3);
   const grain = r.range(4, 14);
   for (let y = 0; y < H; y++) {
@@ -65,7 +66,10 @@ export function photograph(bagCanvas, r, levelIndex, { zoom = 1 } = {}) {
         for (let k = 0; k < 3; k++) out[o + k] = (src[a + k] * (1 - wx) + src[b + k] * wx) * (1 - wy) + (src[c + k] * (1 - wx) + src[e + k] * wx) * wy;
       } else {
         const wave = Math.sin(y / 37 + Math.sin(x / 91) * 2) * grain;
-        out[o] = table[0] + wave; out[o + 1] = table[1] + wave; out[o + 2] = table[2] + wave;
+        // the shadow the paper casts on the table (only used for the sample photos)
+        const away = lift ? Math.hypot(Math.max(0, lift * 0.5 - sx, sx - bw - lift * 0.35), Math.max(0, lift * 0.5 - sy, sy - bh - lift * 0.6)) : 0;
+        const dark = lift ? 1 - 0.42 * Math.exp(-away / lift) : 1;
+        for (let k = 0; k < 3; k++) out[o + k] = (table[k] + wave) * dark;
       }
     }
   }

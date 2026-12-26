@@ -8,7 +8,7 @@
 
 import { parseDosing, hasDosing, complete } from './dosing.js';
 import { maskRow } from './matcher.js';
-import { canonical, toJamo } from './hangul.js';
+import { canonical, toJamo, likeness } from './hangul.js';
 import { RowLattice, latticeFromText } from './lattice.js';
 
 /** Width of a text in units of its type size. Box heights include a margin; the width per letter tells type sizes apart better. */
@@ -80,6 +80,8 @@ export function groupRows(boxes) {
  */
 function samePrint(a, b) {
   if (a.product.id === b.product.id) return true;
+  // a receipt cuts long names short: "노바스크" beside "노바스크정5밀리그램" is no question of its own
+  if (a.status === 'accepted' && b.status === 'ask') { const start = canonical(b.read); if (start.length >= 3 && a.product.canon.startsWith(start)) return true; }
   return a.product.family === b.product.family && (!a.strengthRead || !b.strengthRead);
 }
 
@@ -98,6 +100,11 @@ const FORM = /([정점징졍청]|캡[슐슬술습을]|캅셀|시럽|현탁액|�
 const NOT_A_NAME = /[가-힣]색|원형|타원|방형|코[팅링딩]|제피|\d\s*회|일분|유리병|용기|보관|[가-힣](을|를)\s|으로써|시킴|의한|위한|^약제비/;
 // Everyday words that end like a medicine: "설정", "감정", "총수납금액".
 const NOT_A_FORM = /(설|감|일|규|결|과|측|조|인|지|교|가|예|개|판|확|특|한|선|추|긍|부|수|시|책|제|안)정(?=\s|$)|(금|총|차|잔|부담|세|가|전|합계)액(?=\s|$)|(계|예|정|환|추|생|재|유|자|위|요)산(?=\s|$)|(교|전|변|순)환(?=\s|$)/;
+// The fields of a receipt end in "액" (amount), which is also the word for a liquid medicine. Compared by likeness, for misread ones.
+const FIELDS = ['총수납금액', '약제비총액', '본인부담금', '보험자부담금', '비급여', '영수증번호', '사업자등록번호', '발행일', '조제일자'];
+const isField = (text) => { const letters = text.replace(/[^가-힣]/g, ''); return FIELDS.some((f) => likeness(letters, f) >= 0.62); };
+// "암로디핀베실산염 5mg": a salt directly followed by a strength is an ingredient, a product has its dosage form in between.
+const SALT = /(산염|[산염영][산명염]|나트륨|칼슘|마그네슘|수화물|[가-힣]산)\s*\d[\d.,]*\s*(mg|g|밀리|일리|%)/i;
 const endsLikeMedicine = (text) => FORM.test(text) && !NOT_A_FORM.test(text);
 
 /** Where the columns "amount per dose | times a day | days" are, taken from the heading of the table. */
@@ -232,7 +239,7 @@ function locate(row, m, slope) {
   const chars = row.lattice.chars.filter((c) => c.item === item);
   const offset = Math.max(0, chars.indexOf(row.lattice.chars[m.start]));
   const it = row.items[item];
-  return { row, match: m, item, offset, text: m.read, boxLeft: leftOf(it, slope), left: leftOf(it, slope) + (it.w * offset) / Math.max(1, chars.length), v: down(it, slope), h: it.h, em: it.em, form: endsLikeMedicine(m.read), midSentence: /[가-힣]{2}[\s,]*$/.test(chars.slice(0, offset).filter((c) => !c.masked).map((c) => c.ch).join('')) };
+  return { row, match: m, item, offset, text: m.read, line: it.text, boxLeft: leftOf(it, slope), left: leftOf(it, slope) + (it.w * offset) / Math.max(1, chars.length), v: down(it, slope), h: it.h, em: it.em, form: endsLikeMedicine(m.read), midSentence: /[가-힣]{2}[\s,]*$/.test(chars.slice(0, offset).filter((c) => !c.masked).map((c) => c.ch).join('')) };
 }
 
 /** Does this text name the ingredient of that product (the words in brackets behind the registered name)? */
@@ -252,7 +259,7 @@ function namesIngredientOf(text, product) {
  * Newer bags print the active ingredient in small type under each name ("넥시움정20mg", below it "에스오메프라졸...").
  * Many ingredients are also names of generic products, so such a line must not become a second medicine.
  */
-const isIngredientLine = (spot, names) => !spot.form && names.some((n) => n.form && n.match !== spot.match && spot.v > n.v && spot.v - n.v < 4.5 * n.h && Math.abs(spot.left - n.left) < 1.5 * n.h
+const isIngredientLine = (spot, names) => (!spot.form || SALT.test(spot.line)) && names.some((n) => n.form && n.match !== spot.match && spot.v > n.v && spot.v - n.v < 4.5 * n.h && Math.abs(spot.left - n.left) < 1.5 * n.h
   && (spot.em < 0.85 * n.em || namesIngredientOf(spot.text, n.match.product)));
 
 /** Is this line set like the medicines that were recognised (same column, similar type), or is it an advert, a receipt, a button? */
@@ -333,11 +340,14 @@ export function readBag(boxes, registry, options = {}) {
   const unread = findUnread(rows, names, sure, slope);
   for (const u of unread) rows[u.row].named = true;
   const bagDosing = readLinesBetween(rows, meds, lanes, Boolean(columns), decimals);
+  unread.push(...unnamedDoses(rows, meds, unread, slope));
   for (const med of meds) {
     med.dosing = complete(med.dosing, bagDosing, Boolean(columns));
     delete med.lane; delete med.v; delete med.h; delete med.alone; delete med.below;
   }
-  const quality = photoQuality(boxes);
+  const quality = photoQuality(boxes, meds);
+  // nothing found, or more lines lost than read: the photo is the problem
+  if (!meds.length || unread.length > meds.length) quality.retake = true;
   // On a photo that reads this badly nothing is taken on trust: every match becomes a question.
   if (quality.retake) for (const med of meds) if (med.match.status === 'accepted') { med.match.status = 'ask'; med.match.reason = 'photo_hard_to_read'; }
   return { meds, unread, bagDosing, rows, quality };
@@ -363,7 +373,9 @@ function readLinesBetween(rows, meds, lanes, hasColumns, decimals) {
       for (const row of lines) {
         if (row.v <= from || row.v >= to) continue;
         const more = amounts(row.numbers, decimals);
-        if (more) fill(med.dosing, more);
+        if (!more) continue;
+        if (med.dosing.perDose === undefined || med.dosing.timesPerDay === undefined) row.claimed = true;
+        fill(med.dosing, more);
       }
     });
 
@@ -424,12 +436,38 @@ function findUnread(rows, names, sure, slope) {
       const listed = row.real.length > 0 && row.lattice.items[p.item].text.includes('/') && letters >= 3;
       if (NOT_A_NAME.test(text) || (NOT_A_FORM.test(text) && !FORM.test(text.replace(NOT_A_FORM, '')))) continue;
       if (!((nameLike && (row.real.length > 0 || ownDose || letters <= 14)) || ownDose || listed)) continue;
+      if (isField(text) || /^.?[밀필일]리그/.test(text)) continue; // a receipt's field, the tail of a strength
       const it = row.items[p.item];
-      const spot = { row, text, match: null, form: nameLike, h: it.h, em: it.em, v: down(it, slope), left: leftOf(it, slope), boxLeft: leftOf(it, slope) };
+      const spot = { row, text, line: it.text, match: null, form: nameLike, h: it.h, em: it.em, v: down(it, slope), left: leftOf(it, slope), boxLeft: leftOf(it, slope) };
       if (!listed && (isIngredientLine(spot, names) || !setLikeAName(spot, sure))) continue;
       out.push({ row: index, text, box: it.box, quad: it.quad, dosing: row.real.length ? parseDosing('') : complete(row.table || row.dosing, null) });
     }
   });
+  return out;
+}
+
+/**
+ * Rows that carry the three amounts of a medicine ("1  3  5") while the name beside them could not be read at all.
+ * They are counted against the medicines found: a receipt repeats the list of the guide, so a row is only
+ * reported when there are more rows of amounts than medicines.
+ */
+function unnamedDoses(rows, meds, unread, slope) {
+  const plausible = (numbers) => {
+    const three = numbers.length === 3 ? numbers.map((n) => n.text) : null;
+    return three && Number(three[0]) > 0 && Number(three[0]) <= 50 && /^[1-8]$/.test(three[1]) && /^[1-9]\d{0,2}$/.test(three[2]) && Number(three[2]) <= 365;
+  };
+  const dosed = rows.map((row, index) => ({ row, index, numbers: numbersRightOf(row, -Infinity, slope) })).filter((r) => plausible(r.numbers));
+  if (dosed.length <= meds.length + unread.length) return [];
+  const out = [];
+  for (const { row, index, numbers } of dosed) {
+    if (row.real.length || row.named || row.claimed) continue;
+    const from = numbers[0].x;
+    const beside = row.items.filter((it) => along(it, slope) < from && /[가-힣A-Za-z/]/.test(it.text) && !NOT_A_NAME.test(it.text));
+    const box = beside.length ? unionBox(beside) : [Math.min(...rows.flatMap((r) => r.items.map((it) => it.box[0]))), Math.min(...row.items.map((it) => it.box[1])), Math.min(...row.items.map((it) => it.box[0])), Math.max(...row.items.map((it) => it.box[3]))];
+    if (box[2] - box[0] < 20) continue;
+    const dosing = amounts({ perDose: numbers[0].text, timesPerDay: numbers[1].text, days: numbers[2].text }, false);
+    out.push({ row: index, text: beside.map((it) => it.text).join(' '), box, quad: beside.length === 1 ? beside[0].quad : undefined, dosing: complete(dosing, null) });
+  }
   return out;
 }
 
@@ -446,14 +484,19 @@ function unionBox(items) {
 }
 
 /**
- * Is this photo good enough to rely on? The recogniser reports how sure it is of every character;
- * when the typical line is read with little confidence the app asks for a better photo instead of
- * presenting a half-read bag as complete.
+ * Is this photo good enough to rely on? The recogniser reports how sure it is of every line. The app asks for a
+ * better photo, and takes nothing on trust from this one, when
+ *   - the typical line reads badly,
+ *   - the typical medicine name reads badly, even if the large print around it is fine, or
+ *   - a quarter of the lines came out as gibberish: then some of them were medicines.
  */
-export function photoQuality(boxes, { retakeBelow = 0.88 } = {}) {
-  const lines = boxes.filter((b) => b.text && b.text.trim().length >= 4 && typeof b.confidence === 'number');
+export function photoQuality(boxes, meds, { retakeBelow = 0.8, namesBelow = 0.9, gibberish = 0.6, gibberishShare = 0.25 } = {}) {
+  const read = boxes.filter((b) => b.text && typeof b.confidence === 'number');
+  const lines = read.filter((b) => b.text.trim().length >= 4);
   if (lines.length < 3) return { lines: lines.length, confidence: 0, retake: true };
-  const sorted = lines.map((b) => b.confidence).sort((a, b) => a - b);
-  const confidence = sorted[sorted.length >> 1];
-  return { lines: lines.length, confidence, retake: confidence < retakeBelow };
+  const confidence = median(lines.map((b) => b.confidence));
+  const names = median(meds.filter((m) => m.match.status === 'accepted').map((m) => m.match.confidence));
+  const words = read.filter((b) => !/^[\d.,\s]+$/.test(b.text));
+  const lost = words.filter((b) => b.confidence < gibberish).length / Math.max(1, words.length);
+  return { lines: lines.length, confidence, names, lost, retake: confidence < retakeBelow || (names !== undefined && names < namesBelow) || lost > gibberishShare };
 }

@@ -79,3 +79,44 @@ test('a line that looks like a medicine but is not registered is shown, not drop
   assert.equal(bag.unread.length, 1);
   assert.match(bag.unread[0].text, /뷁쉙궯뛟/);
 });
+
+test('people named on the bag are not medicines', () => {
+  const bag = readBag(page([
+    [['황명수님', 60], ['다온약국', 700]], [['성 명', 900], ['황명수', 1200]], [['황명수', 60], ['(남/만 61세)', 220]],
+    ...table([[['노바스크정5밀리그램', 74], ['1', 595], ['1', 720], ['30', 830]]]).slice(2),
+  ]), registry);
+  assert.deepEqual(names(bag), ['노바스크정5밀리그람']);
+  assert.equal(readBag(page(table([[['활명수', 74], ['1', 595], ['3', 720], ['3', 830]]])), registry).meds[0].match.product.printed, '활명수');
+});
+
+test('a short name that the letters contradict is asked about, not accepted', () => {
+  const bag = readBag(page(table([[['황명수', 74], ['1', 595], ['3', 720], ['3', 830]]])), registry);
+  assert.ok(!bag.meds.some((m) => m.match.status === 'accepted'));
+});
+
+test('a photo whose medicine names are read with little confidence is sent back', () => {
+  const boxes = page(table([[['노바스크정5밀리그램', 74], ['1', 595], ['1', 720], ['30', 830]]]));
+  assert.equal(readBag(boxes.map((b) => ({ ...b })), registry).quality.retake, false);
+  // small print that reads badly does not matter while the names are clear
+  assert.equal(readBag(boxes.map((b) => ({ ...b, confidence: /노바스크/.test(b.text) ? 0.97 : 0.84 })), registry).quality.retake, false);
+  const poor = readBag(boxes.map((b) => ({ ...b, confidence: /노바스크/.test(b.text) ? 0.85 : 0.97 })), registry);
+  assert.equal(poor.quality.retake, true);
+  assert.ok(poor.meds.every((m) => m.match.status === 'ask'));
+});
+
+test('a row of amounts whose name could not be read is reported, not dropped', () => {
+  const bag = readBag(page(table([
+    [['노바스크정5밀리그램', 74], ['1', 595], ['1', 720], ['30', 830]],
+    [['하파', 74], ['1', 595], ['2', 720], ['30', 830]],
+    [['지르텍정', 74], ['1', 595], ['1', 720], ['30', 830]],
+  ])), registry);
+  assert.equal(bag.meds.length, 2);
+  assert.equal(bag.unread.length, 1);
+  assert.deepEqual([bag.unread[0].text, bag.unread[0].dosing.timesPerDay], ['하파', 2]);
+  // a receipt that repeats the list adds nothing when every medicine was found
+  const twice = readBag(page([
+    [['노바스크정5밀리그램', 74]], [['지르텍정', 74]], [['', 74]],
+    [['투약량', 505], ['횟수', 640], ['일수', 770]], [['노바스크', 74], ['1', 515], ['1', 650], ['30', 780]], [['지르', 74], ['1', 515], ['1', 650], ['30', 780]],
+  ].map((r) => r.filter(([t]) => t))), registry);
+  assert.deepEqual([twice.meds.length, twice.unread.length], [2, 0]);
+});

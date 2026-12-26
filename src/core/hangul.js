@@ -130,3 +130,16 @@ export function lineKey(text) {
   }
   return { key, starts, ends, breaks };
 }
+
+/** How alike two texts are, letter by letter: 1 when equal, 0 when nothing matches. */
+export function likeness(a, b) {
+  const x = toJamo(a); const y = toJamo(b);
+  if (!x.length || !y.length) return 0;
+  let prev = Array.from({ length: y.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= x.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= y.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return 1 - prev[y.length] / Math.max(x.length, y.length);
+}

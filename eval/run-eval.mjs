@@ -30,7 +30,7 @@ const engine = new DurEngine(load('data/dur.json'), ingredients);
 const { truth, photos } = await readSet(setDir, { modelDir, processes: Number(args.processes || 6), partial: Boolean(args.partial) });
 
 const sig = (codes) => [...new Set(codes.map(ingredientGroup))].sort().join('+');
-const tally = () => ({ meds: 0, exact: 0, sameIngredient: 0, wrongStrength: 0, askedRight: 0, shownUnread: 0, missed: 0, wrongAccepted: 0, needlessQuestions: 0, needlessUnread: 0, bags: 0, retake: 0 });
+const tally = () => ({ meds: 0, exact: 0, sameIngredient: 0, wrongStrength: 0, askedRight: 0, shownUnread: 0, missed: 0, missedOnKept: 0, wrongAccepted: 0, needlessQuestions: 0, needlessUnread: 0, bags: 0, retake: 0 });
 const total = tally();
 const byLevel = {}; const byTemplate = {};
 const dosing = { perDose: [0, 0], timesPerDay: [0, 0], days: [0, 0] };
@@ -121,10 +121,12 @@ for (const c of truth.cases) {
       }
     });
     for (const u of unread) {
-      const hit = left.find((t) => !t.taken && sameLine(u.text, t.printed));
+      // a line whose name is illegible is still recognisably this medicine's line by its three amounts
+      const amounts = (t) => u.dosing && u.dosing.perDose === t.perDose && u.dosing.timesPerDay === t.timesPerDay && u.dosing.days === t.days;
+      const hit = left.find((t) => !t.taken && sameLine(u.text, t.printed)) || left.find((t) => !t.taken && amounts(t));
       if (hit) { hit.taken = true; add('shownUnread'); } else add('needlessUnread');
     }
-    for (const t of left) if (!t.taken) { add('missed'); missedList.push({ file: bag.file, level: bag.levelName, template: bag.template, retake: quality.retake, printed: t.printed, name: t.name, lines: rows.map((r) => r.text) }); }
+    for (const t of left) if (!t.taken) { add('missed'); if (!quality.retake) add('missedOnKept'); missedList.push({ file: bag.file, level: bag.levelName, template: bag.template, retake: quality.retake, printed: t.printed, name: t.name, lines: rows.map((r) => r.text) }); }
   });
   const profile = { ageYears: c.patient.age };
   const want = keyed(engine.check(trueMeds, profile), trueMeds);
@@ -147,7 +149,7 @@ const row = (t) => ({
   bags: t.bags, medicines: t.meds, photosSentBack: t.retake,
   acceptedCorrect: +pct(t.exact + t.sameIngredient, t.meds).toFixed(1), ofWhichExactProduct: +pct(t.exact, t.meds).toFixed(1),
   askedWithRightAnswerOffered: +pct(t.askedRight, t.meds).toFixed(1), shownAsUnreadLine: +pct(t.shownUnread, t.meds).toFixed(1),
-  missedWithoutAWord: +pct(t.missed, t.meds).toFixed(1), missedCount: t.missed,
+  missedWithoutAWord: +pct(t.missed, t.meds).toFixed(1), missedCount: t.missed, missedOnPhotosNotSentBack: t.missedOnKept,
   rightMedicineWrongStrength: t.wrongStrength, wrongAccepted: t.wrongAccepted, wrongAcceptedPer100Medicines: +pct(t.wrongAccepted, t.meds).toFixed(2), needlessQuestions: t.needlessQuestions + t.needlessUnread,
 });
 const sum = (bucket) => Object.values(bucket).reduce((a, b) => ({ tp: a.tp + b.tp, fn: a.fn + b.fn, fp: a.fp + b.fp }), { tp: 0, fn: 0, fp: 0 });

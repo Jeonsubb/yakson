@@ -6,7 +6,7 @@ import { daysPastSupply, differentPeople } from '../core/header.js';
 
 // ---------------------------------------------------------------- the worker
 
-const worker = new Worker(new URL('../worker.js', import.meta.url), { type: 'module' });
+let started = null; // resolves to the worker
 const waiting = new Map();
 let callId = 0;
 let onReadProgress = null;
@@ -15,10 +15,10 @@ function call(type, payload = {}, transfer = []) {
   return new Promise((resolve, reject) => {
     const id = ++callId;
     waiting.set(id, { resolve, reject });
-    worker.postMessage({ id, type, ...payload }, transfer);
+    started.then((worker) => worker.postMessage({ id, type, ...payload }, transfer));
   });
 }
-worker.onmessage = ({ data }) => {
+function onMessage({ data }) {
   if (data.type === 'progress') {
     if (data.job === 'read') { if (onReadProgress) onReadProgress(data); return; }
     state.loader = data;
@@ -30,15 +30,39 @@ worker.onmessage = ({ data }) => {
   waiting.delete(data.id);
   if (!w) return;
   if (data.type === 'error') w.reject(new Error(data.message)); else w.resolve(data.result);
-};
-worker.onerror = (e) => { state.error = e.message || 'worker'; renderStatus(); };
+}
+
+/**
+ * The service worker keeps everything on the device and switches on multi-core WebAssembly. It takes effect
+ * from the second page load, so the very first visit reloads once, before anything heavy is fetched.
+ */
+async function underServiceWorker() {
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+  try {
+    await navigator.serviceWorker.register(new URL('../../sw.js', import.meta.url));
+    if (!navigator.serviceWorker.controller) await new Promise((resolve) => { navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }); setTimeout(resolve, 5000); });
+    if (!window.crossOriginIsolated && navigator.serviceWorker.controller && !sessionStorage.getItem('reloaded')) {
+      sessionStorage.setItem('reloaded', '1');
+      location.reload();
+      await new Promise(() => {});
+    }
+  } catch { /* without it the page still works, on one core and online */ }
+}
+
+async function start() {
+  await underServiceWorker();
+  const worker = new Worker(new URL('../worker.js', import.meta.url), { type: 'module' });
+  worker.onmessage = onMessage;
+  worker.onerror = (e) => { state.error = e.message || 'worker'; renderStatus(); };
+  return worker;
+}
 
 // ---------------------------------------------------------------- state
 
 const state = {
   profile: { age: '', pregnant: false, breastfeeding: false, ageFromBag: false },
   bags: [], manual: [], nextBag: 1, nextMed: 1,
-  loader: null, ready: null, error: null, check: null, sheetOpen: false, today: new Date(), highlight: null,
+  loader: null, ready: null, error: null, check: null, sheetOpen: false, sampled: false, today: new Date(), highlight: null,
 };
 window.yakson = state; // handy for the tests and for anyone curious
 
@@ -79,7 +103,7 @@ async function readPhoto(bag, source) {
   Object.assign(bag, { status: 'done', size: out.size, header: out.header, quality: out.quality, lines: out.lines, timing: out.timing });
   bag.meds = out.meds.map((m) => ({
     id: `m${state.nextMed++}`, bagId: bag.id, status: m.match.status === 'accepted' ? 'sure' : 'ask', match: m.match,
-    product: m.match.product, codes: m.match.codes, strengthRead: m.match.strengthRead, quad: m.quad, box: m.box, read: m.text,
+    product: m.match.product, codes: m.match.codes, strengthRead: m.match.strengthRead, strengthOther: m.match.strengthOther, quad: m.quad, box: m.box, read: m.text,
     strip: strip(canvas, m.quad, m.box), dosing: m.dosing,
   }));
   bag.unread = out.unread.map((u) => ({ id: `m${state.nextMed++}`, bagId: bag.id, quad: u.quad, box: u.box, read: u.text, strip: strip(canvas, u.quad, u.box), dosing: u.dosing }));
@@ -122,7 +146,7 @@ function addByName(product) {
 
 function setDose(med, field, value) {
   const d = { ...med.dosing, [field]: value === '' ? undefined : Number(value) };
-  if (field === 'timesPerDay') d.slots = d.timesPerDay ? defaultSlots(d.timesPerDay) : [];
+  if (field === 'timesPerDay') { d.slots = d.timesPerDay ? defaultSlots(d.timesPerDay) : []; delete d.notDaily; }
   med.dosing = d;
   recheck();
 }
@@ -130,7 +154,8 @@ function setDose(med, field, value) {
 async function recheck() {
   const meds = allMeds().filter(settled).map((m) => ({
     id: m.id, name: m.product.name, codes: m.codes, days: m.dosing.days,
-    perDay: m.dosing.perDose !== undefined && m.dosing.timesPerDay !== undefined ? m.dosing.perDose * m.dosing.timesPerDay : undefined,
+    // no daily total when the amount per tablet, or the number per day, is not known
+    perDay: !m.strengthOther && !m.dosing.notDaily && m.dosing.perDose !== undefined && m.dosing.timesPerDay !== undefined ? m.dosing.perDose * m.dosing.timesPerDay : undefined,
   }));
   const age = Number(state.profile.age);
   const profile = { pregnant: state.profile.pregnant, breastfeeding: state.profile.breastfeeding, ...(state.profile.age !== '' && Number.isFinite(age) ? { ageYears: age } : {}) };
@@ -140,7 +165,7 @@ async function recheck() {
 
 // ---------------------------------------------------------------- pieces shared by several sections
 
-function searchBox({ label, onPick, onCancel, key }) {
+function searchBox({ label, onPick, onCancel, key, idea }) {
   const list = h('ul', { class: 'hits', role: 'listbox' });
   let token = 0;
   const input = h('input', {
@@ -154,7 +179,7 @@ function searchBox({ label, onPick, onCancel, key }) {
       list.replaceChildren(...(hits.length ? hits.map((p) => h('li', {}, h('button', { type: 'button', class: 'hit', onclick: () => onPick(p) }, h('b', {}, p.short), h('span', {}, p.ingredientEn || p.ingredientKo || p.maker)))) : [h('li', { class: 'none' }, t('noHits'))]));
     },
   });
-  return h('div', { class: 'search' }, h('label', {}, label), h('div', { class: 'searchrow' }, input, onCancel && h('button', { type: 'button', class: 'quiet', onclick: onCancel }, t('notMedicine'))), list);
+  return h('div', { class: 'search' }, h('label', {}, label), h('div', { class: 'searchrow' }, input, onCancel && h('button', { type: 'button', class: 'quiet', onclick: onCancel }, t('notMedicine'))), list, idea && h('p', { class: 'idea' }, idea));
 }
 
 function doseFields(med) {
@@ -163,8 +188,10 @@ function doseFields(med) {
     type: 'number', min: '0', max: String(max), step: name === 'perDose' ? '0.5' : '1', inputmode: 'decimal', value: value === undefined ? '' : String(value), placeholder: '?', 'data-key': `${med.id}-${name}`,
     onchange: (e) => setDose(med, name, e.target.value),
   }));
-  return h('div', { class: 'doses' }, field('perDose', t('perDose'), d.perDose, 50), field('timesPerDay', t('timesADay'), d.timesPerDay, 12), field('days', t('days'), d.days, 365));
+  return h('div', {}, d.notDaily && h('p', { class: 'weekly' }, everyText(d.notDaily)), h('div', { class: 'doses' }, field('perDose', t('perDose'), d.perDose, 50), field('timesPerDay', t('timesADay'), d.timesPerDay, 12), field('days', t('days'), d.days, 365)));
 }
+
+const everyText = ({ times, every }) => (times === 1 ? t(`every_${every}`) : t(`every_${every}_n`, { n: times }));
 
 const ingredientLine = (p) => (lang() === 'en' ? p.ingredientEn || p.ingredientKo : p.ingredientKo || p.ingredientEn);
 
@@ -191,7 +218,8 @@ function renderStatus() {
     return mount(el, h('p', {}, t('loading', { done: mb(loader.done), total: mb(loader.total) })), h('div', { class: 'bar' }, h('i', { style: `width:${(100 * loader.done) / loader.total}%` })));
   }
   if (loader.stage === 'starting') return mount(el, h('p', {}, t('starting')), h('div', { class: 'bar' }, h('i', { style: 'width:100%' })));
-  return mount(el, h('p', { class: 'ok' }, t('offlineReady')));
+  const kept = 'serviceWorker' in navigator && navigator.serviceWorker.controller;
+  return mount(el, h('p', { class: 'ok' }, t(kept ? 'offlineReady' : 'onlineReady')));
 }
 
 function progressText(bag) {
@@ -244,7 +272,7 @@ function medRow(med) {
     h('div', { class: 'medtext' },
       h('div', { class: 'name' }, h('b', { lang: 'ko' }, p.short), h('button', { type: 'button', class: 'x', 'aria-label': `${t('remove')} ${p.short}`, title: t('remove'), onclick: () => drop(med) }, '×')),
       ingredient && h('div', { class: 'ing' }, ingredient),
-      !med.strengthRead && h('p', { class: 'fine' }, t('strengthUnread')),
+      med.strengthOther ? h('p', { class: 'fine warn' }, t('strengthOther', { s: med.strengthOther })) : !med.strengthRead && h('p', { class: 'fine' }, t('strengthUnread')),
       !p.checkable && h('p', { class: 'fine warn' }, t('uncheckable', { names: p.short }))),
     doseFields(med),
     howRead(med));
@@ -296,7 +324,7 @@ function renderBags() {
     h('p', { class: 'fine' }, t('privacy')));
   const byName = h('div', { class: 'sheet manual' },
     state.manual.length ? h('ul', { class: 'meds' }, state.manual.map(medRow)) : null,
-    searchBox({ label: t('byName'), key: 'byname', onPick: addByName }));
+    searchBox({ label: t('byName'), key: 'byname', onPick: addByName, idea: state.sampled && !state.manual.length ? t('idea') : null }));
   mount($('bags'), state.bags.map(bagSheet), add, byName);
 }
 
@@ -307,6 +335,7 @@ async function pick(e) {
 }
 
 async function loadSamples() {
+  state.sampled = true;
   for (const n of [1, 2, 3]) {
     const blob = await (await fetch(new URL(`../../samples/bag${n}.jpg`, import.meta.url))).blob();
     addPhoto(blob);
@@ -329,6 +358,7 @@ function cards() {
     const past = daysPastSupply(bag.header, days, state.today);
     if (bag.status === 'done' && past !== null && past > 3) add({ type: 'leftover', severity: 'note', meds: [], bag, days, past, key: bag.id });
   }
+  for (const m of allMeds()) if (settled(m) && m.product.ended) add({ type: 'ended', severity: 'caution', meds: [m.id], date: m.product.ended });
   const done = state.bags.filter((b) => b.status === 'done');
   for (let i = 0; i < done.length; i++) for (let j = i + 1; j < done.length; j++) if (differentPeople(done[i].header, done[j].header)) add({ type: 'people', severity: 'caution', meds: [], pair: [done[i], done[j]] });
   const rank = { stop: 0, caution: 1, note: 2 };
@@ -355,6 +385,7 @@ function describe(f, meds) {
     }
     case 'pregnancy': return [t('f_pregnancy'), t(`b_pregnancy${f.grade === 1 ? 1 : 2}`, names)];
     case 'duration': return [t('f_duration'), t('b_duration', { ...names, days: f.days, max: f.maxDays })];
+    case 'ended': return [t('f_ended'), t('b_ended', { ...names, date: formatDate(f.date) })];
     case 'leftover': return [t('f_leftover'), t('b_leftover', { n: f.bag.n, date: formatDate(f.bag.header.dispensed), days: f.days })];
     case 'people': return [t('f_people'), t('b_people', { a: f.pair[0].n, b: f.pair[1].n })];
     default: return [t(`f_${f.type}`), t(`b_${f.type}`, names)];
@@ -410,12 +441,13 @@ function renderCheck() {
   const ok = meds.filter(settled);
   const open = meds.filter((m) => m.status === 'ask').length + state.bags.reduce((s, b) => s + b.unread.length, 0);
   const busy = state.bags.some((b) => b.status !== 'done' && b.status !== 'error');
-  if (!meds.length && !open) return mount(el, h('h2', {}, t('results')), h('p', { class: 'empty' }, busy ? t('waiting') : t('resultsEmpty')));
+  if (!meds.length && !open) { renderJump(0, 0, 0); return mount(el, h('h2', {}, t('results')), h('p', { class: 'empty' }, busy ? t('waiting') : t('resultsEmpty'))); }
   const list = cards();
   const stops = list.filter((c) => c.severity === 'stop').length;
   const cares = list.filter((c) => c.severity === 'caution').length;
   const uncheckable = ok.filter((m) => !m.product.checkable);
   const checked = ok.length - uncheckable.length;
+  renderJump(stops, cares, open, checked);
   return mount(el,
     h('h2', {}, t('results')),
     h('div', { class: 'summary', role: 'status' },
@@ -429,24 +461,32 @@ function renderCheck() {
     h('p', { class: 'fine' }, t('clearNote')));
 }
 
+/** On a phone the check is far below the bags: a bar at the bottom keeps it in sight. */
+function renderJump(stops, cares, open, checked = 0) {
+  const bar = $('jump');
+  bar.hidden = !(stops || cares || open || checked);
+  bar.className = stops ? 'stop' : '';
+  bar.textContent = stops ? t('summaryStop', { n: stops }) : cares ? t('summaryCare', { n: cares }) : open ? t(open === 1 ? 'jumpOpen' : 'jumpOpens', { n: open }) : t('summaryClear', { n: checked });
+}
+
 // ---------------------------------------------------------------- day plan and the page for the pharmacist
 
 function renderPlan() {
   const el = $('plan');
   const meds = allMeds().filter(settled);
   if (!meds.length) return mount(el);
-  const { order, plan, asNeeded, unknown } = buildSchedule(meds.map((m) => ({ ...m, med: m })));
+  const { order, plan, asNeeded, notDaily, unknown } = buildSchedule(meds.map((m) => ({ ...m, med: m })));
   const item = (m) => {
     const d = m.dosing;
     const amount = d.perDose !== undefined ? `× ${number(d.perDose)}${d.unit && lang() === 'ko' ? d.unit : ''}` : '';
     const meal = d.meal ? [t(`meal_${d.meal}`), d.mealMinutes ? t('minutes', { n: d.mealMinutes }) : ''].filter(Boolean).join(' ') : '';
     const bag = bagOf(m);
-    return h('li', {}, h('b', {}, spoken(m)), ' ', amount, h('span', {}, [bag ? t('bag', { n: bag.n }) : t('addedByName'), meal].filter(Boolean).join(', ')));
+    return h('li', {}, h('b', {}, spoken(m)), ' ', amount, h('span', {}, [d.notDaily ? everyText(d.notDaily) : '', bag ? t('bag', { n: bag.n }) : t('addedByName'), meal].filter(Boolean).join(', ')));
   };
   const column = (title, list) => h('div', { class: 'slot' }, h('h3', {}, title), h('ul', {}, list.map(item)));
   return mount(el, h('h2', {}, t('plan')), h('p', { class: 'fine' }, t('planHelp')),
     h('div', { class: 'slots' }, order.map((s) => column(t(s), plan[s]))),
-    (asNeeded.length || unknown.length) ? h('div', { class: 'slots rest' }, asNeeded.length ? column(t('asNeeded'), asNeeded) : null, unknown.length ? column(t('noTime'), unknown) : null) : null);
+    (asNeeded.length || unknown.length || notDaily.length) ? h('div', { class: 'slots rest' }, notDaily.length ? column(t('notDaily'), notDaily) : null, asNeeded.length ? column(t('asNeeded'), asNeeded) : null, unknown.length ? column(t('noTime'), unknown) : null) : null);
 }
 
 /** Always in Korean, whatever the language of the page: it is meant for a Korean pharmacist. */
@@ -467,14 +507,14 @@ function renderSheet() {
       h('h3', {}, '복용 중인 약 확인 요청'),
       h('p', {}, `${today.getFullYear()}년 ${today.getMonth() + 1}월 ${today.getDate()}일`, facts ? ` / ${facts}` : ''),
       h('table', {}, h('thead', {}, h('tr', {}, ['봉투', '약품명', '주성분코드', '1회', '1일', '일수'].map((x) => h('th', {}, x)))),
-        h('tbody', {}, meds.map((m) => { const bag = bagOf(m); return h('tr', {}, h('td', {}, bag ? [bag.header.pharmacy || `봉투 ${bag.n}`, bag.header.dispensed ? h('small', {}, bag.header.dispensed) : null] : '직접 추가'), h('td', {}, m.product.name, m.strengthRead ? '' : ' (함량 표시 없음)'), h('td', {}, m.codes.slice(0, 3).join(', ') || '-'), h('td', {}, show(m.dosing.perDose)), h('td', {}, show(m.dosing.timesPerDay)), h('td', {}, show(m.dosing.days))); }))),
+        h('tbody', {}, meds.map((m) => { const bag = bagOf(m); return h('tr', {}, h('td', {}, bag ? [bag.header.pharmacy || `봉투 ${bag.n}`, bag.header.dispensed ? h('small', {}, bag.header.dispensed) : null] : '직접 추가'), h('td', {}, m.product.name, m.strengthOther ? ` (봉투 표기 ${m.strengthOther})` : m.strengthRead ? '' : ' (함량 표시 없음)', m.product.ended ? h('small', {}, `등록 종료 ${m.product.ended}`) : null), h('td', {}, m.codes.slice(0, 3).join(', ') || '-'), h('td', {}, show(m.dosing.perDose)), h('td', {}, m.dosing.notDaily ? { week: `주 ${m.dosing.notDaily.times}회`, month: `월 ${m.dosing.notDaily.times}회`, other_day: '격일' }[m.dosing.notDaily.every] : show(m.dosing.timesPerDay)), h('td', {}, show(m.dosing.days))); }))),
       h('h4', {}, '공개 DUR 자료와 대조한 결과'),
       findings.length ? h('ul', {}, findings.map((f) => h('li', {}, h('b', {}, label[f.type] || f.type), ` ${f.meds.map(name).join(' + ')}`, f.type === 'dose_over' ? `: ${f.ingredientKo} 하루 ${number(f.total)}${f.unit} (최대 ${number(f.max)}${f.unit})` : '', f.reasonKo && f.reasonKo !== '-' ? h('div', {}, f.reasonKo) : null, f.notice ? h('small', {}, `고시 제${f.notice.number}호 (${f.notice.date})`) : null))) : h('p', {}, '대조한 항목에서 해당 사항이 없었습니다.'),
       h('p', { class: 'fine' }, '환자가 약봉투를 촬영해 만든 목록이며 오독이 있을 수 있습니다. 심평원·식약처 공개자료(공공데이터포털)로 대조했습니다. 판단은 약사님께 부탁드립니다.')));
 }
 
 function renderAbout() {
-  mount($('about'), h('h2', {}, t('about')), h('p', {}, t('about1')), h('p', { class: 'fine' }, t('data', { products: state.ready ? number(state.ready.products) : '46,562' })));
+  mount($('about'), h('h2', {}, t('about')), h('p', {}, t('about1')), h('p', { class: 'fine' }, t('data', { products: state.ready ? number(state.ready.products) : '53,888' })));
 }
 
 function renderAll() { renderIntro(); renderBags(); renderCheck(); renderPlan(); renderSheet(); renderAbout(); renderStatus(); }
@@ -485,8 +525,5 @@ const saved = (() => { try { return localStorage.getItem('lang'); } catch { retu
 setLang(new URLSearchParams(location.search).get('lang') || saved || 'en');
 $('langswitch').addEventListener('click', () => { const next = lang() === 'en' ? 'ko' : 'en'; setLang(next); try { localStorage.setItem('lang', next); } catch { /* private mode */ } renderAll(); });
 renderAll();
+started = start();
 call('init').catch((error) => { state.error = error.message; renderStatus(); });
-
-if ('serviceWorker' in navigator && window.isSecureContext) {
-  navigator.serviceWorker.register(new URL('../../sw.js', import.meta.url)).catch(() => {});
-}
