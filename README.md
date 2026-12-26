@@ -50,8 +50,9 @@ turns the question around: how well does the photo support each of the 53,888 re
 probabilities ([`lattice.js`](src/core/lattice.js)) and compares the best one with the best one *of another ingredient*
 ([`matcher.js`](src/core/matcher.js)).
 
-A case from the test set. The bag says 뉴넥스정, a senna laxative. The network read "뉴백스정", which is nothing. The most similar registered
-name is 뉴빅스정: clopidogrel, a blood thinner. Looking up the nearest name goes wrong here. Scoring the pixels does not.
+A case from the test set. The bag says 뉴넥스정, a senna laxative. The network read "뉴백스정", which does not exist. The most similar
+registered name is 뉴빅스정: clopidogrel, a blood thinner. Against the pixels 뉴넥스정 comes first, and 뉴빅스정 is at least 2,000 times less
+likely. Because the letters and the pixels disagree, Yakson would still ask about this line.
 
 **A small calibrated model decides when to ask.** A logistic regression over seven signals, trained on 2,928 matches from a separate
 development set, gives the probability that a name is right. Below its threshold, or when a medicine with another ingredient comes

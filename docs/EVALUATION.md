@@ -66,9 +66,10 @@ at the point where it accepts as many medicines correctly as Yakson.
 | Nearest name, threshold from the development set | 1,040 | 6 |
 | **Yakson: names scored against the pixels** | **1,052** | **0** |
 
-One of the six: the bag says 뉴넥스정, a senna laxative. The network's favourite reading was "뉴백스정", which does not exist. The
-nearest registered name is 뉴빅스정: clopidogrel, a blood thinner. The probabilities behind the reading still favour 뉴넥스정, and that is
-what Yakson accepts. (One other of the six is the right medicine in a different strength.)
+One of the six: the bag says 뉴넥스정, a senna laxative, once in the guide and once in the receipt. In the receipt the network's favourite
+reading was "뉴백스정", which does not exist, and the nearest registered name is 뉴빅스정: clopidogrel, a blood thinner. The probabilities
+behind the same reading put 뉴넥스정 first (-0.3 nats against -8.0). Letters and pixels disagree, so Yakson would ask about this line; the one
+in the guide was clear and settled it. (One other of the six is the right medicine in a different strength.)
 
 ## Real photos
 
