@@ -19,7 +19,7 @@ planted with something to find: a forbidden pair, a daily limit exceeded, the sa
 | | Test 1 | Test 2 | Test 3 |
 | --- | ---: | ---: | ---: |
 | Seed | 20261226 | 20261227 | 20261228 |
-| Version scored | `da72b30` | `dd64010` | `c9add77` |
+| Version scored | [`da72b30`](https://github.com/Jeonsubb/yakson/commit/da72b30) | [`dd64010`](https://github.com/Jeonsubb/yakson/commit/dd64010) | [`c9add77`](https://github.com/Jeonsubb/yakson/commit/c9add77) |
 | Bags / medicines | 395 / 1,618 | 400 / 1,651 | 401 / 1,572 |
 | **Wrong medicine accepted** | **2** | **4** | **0** |
 | 95% interval, share of medicines | 0.03 to 0.45% | 0.09 to 0.62% | 0 to 0.24% |
