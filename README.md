@@ -93,19 +93,21 @@ and 75 of their 89 medicines were accepted correctly. The code in this repositor
   history either.
 - Most of the testing was done on generated photos. Handwritten bags and text on plastic pouches are not supported.
 - The English reasons are machine drafts. The official Korean text is always shown next to them.
+- It was tried in Chromium browsers on a Mac. What an iPhone refuses, 4 GB of shared memory and sometimes helper threads, was only
+  imitated: the app then asks for less memory, or runs on one core. It has not been tried on a real iPhone yet.
 
 ## Run it
 
 ```sh
 npm run serve          # http://localhost:8080, no build step and no dependencies
-npm install && npm test  # 71 tests
+npm install && npm test  # 76 tests
 ```
 
 | | |
 | --- | --- |
 | `src/core/` | names, amounts, page layout, matching and the rule engine; plain JavaScript that also runs in Node |
 | `src/ocr/` | what happens before and after the two networks |
-| `src/ui/`, `src/worker.js`, `src/find.js`, `sw.js` | the page, the worker that does the heavy part, the typing box, offline use and the security policy |
+| `src/ui/`, `src/worker.js`, `src/memory.js`, `src/find.js`, `sw.js` | the page, the worker that does the heavy part, starting up where memory is short, the typing box, offline use and the security policy |
 | `eval/` | bag generator, evaluation, training of the calibrated model, all results |
 | `scripts/build-data.mjs` | official files to compact tables, with checks |
 
@@ -131,7 +133,8 @@ pharmacies and clinics on the sample bags are invented; the medicines on them ar
 Drug data: Ministry of Food and Drug Safety, Korea Institute of Drug Safety and Risk Management, Health Insurance Review and Assessment
 Service, through [data.go.kr](https://www.data.go.kr) ([details](docs/DATA.md)). Networks: [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)
 (Apache 2.0). Runtime: [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT). Type: IBM Plex Sans (OFL). Full list in
-[THIRD_PARTY.md](THIRD_PARTY.md). The code is under the [MIT licence](LICENSE).
+[THIRD_PARTY.md](THIRD_PARTY.md). The code is under the [MIT licence](LICENSE); the files in `data/`, `models/`, `vendor/` and `fonts/`
+come from others and keep their own terms.
 
 ## 한국어 요약
 

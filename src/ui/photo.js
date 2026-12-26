@@ -4,7 +4,7 @@ const MAX_SIDE = 2400;
 
 /** Decode a file into a canvas of a manageable size, respecting the camera's rotation flag. */
 export async function loadPhoto(source) {
-  const bitmap = await createImageBitmap(source, { imageOrientation: 'from-image' });
+  const bitmap = await decode(source);
   const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
@@ -12,8 +12,17 @@ export async function loadPhoto(source) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
+  if (bitmap.close) bitmap.close(); else URL.revokeObjectURL(bitmap.src);
   return canvas;
+}
+
+/** Browsers differ in which formats and options createImageBitmap takes; an <img> reads whatever the browser can show. */
+async function decode(source) {
+  try { return await createImageBitmap(source, { imageOrientation: 'from-image' }); } catch { /* the plain way, then */ }
+  const img = new Image();
+  img.src = URL.createObjectURL(source);
+  await img.decode();
+  return img;
 }
 
 export function pixels(canvas) {

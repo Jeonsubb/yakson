@@ -1,5 +1,8 @@
 # What comes from others
 
+The files in `data/`, `models/`, `vendor/` and `fonts/` come from others and keep their own terms. The code is under the MIT licence in
+[LICENSE](LICENSE). More about the data is in [docs/DATA.md](docs/DATA.md).
+
 | Part | Where | From | Terms |
 | --- | --- | --- | --- |
 | Text detector, PP-OCRv5 mobile (ONNX) | `models/det.onnx` | PaddleOCR, Baidu | Apache 2.0 |

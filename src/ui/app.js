@@ -12,21 +12,16 @@ const waiting = new Map();
 let callId = 0;
 let onReadProgress = null;
 
-function call(type, payload = {}, transfer = []) {
+async function call(type, payload = {}, transfer = []) {
+  const worker = await started;
   return new Promise((resolve, reject) => {
     const id = ++callId;
     waiting.set(id, { resolve, reject });
-    started.then((worker) => worker.postMessage({ id, type, ...payload }, transfer));
+    worker.postMessage({ id, type, ...payload }, transfer);
   });
 }
 function onMessage({ data }) {
-  if (data.type === 'progress') {
-    if (data.job === 'read') { if (onReadProgress) onReadProgress(data); return; }
-    state.loader = data;
-    if (data.stage === 'ready') state.ready = data;
-    renderStatus();
-    return;
-  }
+  if (data.type === 'progress') { if (onReadProgress) onReadProgress(data); return; }
   const w = waiting.get(data.id);
   waiting.delete(data.id);
   if (!w) return;
@@ -50,12 +45,43 @@ async function underServiceWorker() {
   } catch { /* without it the page still works, on one core and online */ }
 }
 
+/** A worker with the networks loaded. Without `cores` it takes as many as the browser allows. */
+async function launch(cores) {
+  const worker = new Worker(new URL('../worker.js', import.meta.url), { type: 'module' });
+  let patience;
+  try {
+    await new Promise((resolve, reject) => {
+      worker.onerror = (e) => reject(new Error(e.message || 'worker'));
+      worker.onmessage = ({ data }) => {
+        if (data.type === 'error') { reject(new Error(data.message)); return; }
+        if (data.type !== 'progress') return;
+        state.loader = data;
+        if (data.stage === 'starting' && !cores) patience = setTimeout(reject, 30000, new Error('no answer'));
+        if (data.stage === 'ready') { state.ready = data; resolve(); }
+        renderStatus();
+      };
+      worker.postMessage({ id: 0, type: 'init', cores });
+    });
+  } catch (error) { worker.terminate(); throw error; } finally { clearTimeout(patience); }
+  worker.onmessage = onMessage;
+  worker.onerror = (e) => { for (const w of waiting.values()) w.reject(new Error(e.message || 'worker')); waiting.clear(); };
+  return worker;
+}
+
 async function start() {
   await underServiceWorker();
-  const worker = new Worker(new URL('../worker.js', import.meta.url), { type: 'module' });
-  worker.onmessage = onMessage;
-  worker.onerror = (e) => { state.error = e.message || 'worker'; renderStatus(); };
-  return worker;
+  try { return await launch(); } catch { return launch(1); } // one core is slower and reads the same
+}
+
+/** Read one photo. If the networks break down half-way, start them again on one core and try once more. */
+async function readPixels(canvas) {
+  const once = () => { const image = pixels(canvas); return call('read', { image }, [image.data]); };
+  try { return await once(); } catch {
+    const broken = await started;
+    broken.terminate();
+    started = launch(1);
+    return once();
+  }
 }
 
 // ---------------------------------------------------------------- state
@@ -97,8 +123,7 @@ async function readPhoto(bag, source) {
   bag.status = 'reading';
   renderBags();
   onReadProgress = (p) => { bag.progress = p; updateProgress(bag); };
-  const image = pixels(canvas);
-  const out = await call('read', { image }, [image.data]);
+  const out = await readPixels(canvas);
   onReadProgress = null;
   if (out.turned) { canvas = turn(canvas, out.turned); URL.revokeObjectURL(bag.url); bag.url = await toUrl(canvas); }
   Object.assign(bag, { status: 'done', size: out.size, header: out.header, quality: out.quality, lines: out.lines, timing: out.timing });
@@ -270,7 +295,7 @@ function medRow(med) {
   const ingredient = ingredientLine(p);
   return h('li', { class: 'med', onmouseenter: () => hover(med, true), onmouseleave: () => hover(med, false) },
     h('div', { class: 'medtext' },
-      med.strip && h('img', { class: 'strip', src: med.strip, alt: med.read }),
+      med.strip && h('img', { class: 'strip', src: med.strip, alt: '' }), // the name stands right below it
       h('b', { class: 'name', lang: 'ko' }, p.short),
       ingredient && h('div', { class: 'ing' }, ingredient),
       med.strengthOther ? h('p', { class: 'fine warn' }, t('strengthOther', { s: med.strengthOther })) : !med.strengthRead && h('p', { class: 'fine' }, t('strengthUnread')),
@@ -410,7 +435,7 @@ function evidence(med) {
   const bag = bagOf(med);
   return h('div', { class: 'exhibit' },
     h('div', { class: 'from' }, bag ? t('bag', { n: bag.n }) : t('addedByName'), bag && bag.header.pharmacy ? h('span', { lang: 'ko' }, bag.header.pharmacy) : null),
-    med.strip ? h('img', { class: 'strip', src: med.strip, alt: med.read }) : h('div', { class: 'typed', lang: 'ko' }, med.product.short),
+    med.strip ? h('img', { class: 'strip', src: med.strip, alt: med.product.short, lang: 'ko' }) : h('div', { class: 'typed', lang: 'ko' }, med.product.short),
     h('div', { class: 'what' }, lang() === 'en' ? med.product.ingredientEn || med.product.short : med.product.short));
 }
 
@@ -550,6 +575,6 @@ renderAll();
 // the bar at the bottom of a phone screen points to the check; once the check is on screen it has done its job
 new IntersectionObserver(([entry]) => $('jump').classList.toggle('there', entry.isIntersecting), { rootMargin: '-20% 0px -20% 0px' }).observe($('check'));
 started = start();
-call('init').then(
+started.then(
   () => { for (const url of SAMPLES) fetch(url).catch(() => {}); }, // the service worker keeps them, so that the three bags can be tried without a connection too
   (error) => { state.error = error.message; renderStatus(); });

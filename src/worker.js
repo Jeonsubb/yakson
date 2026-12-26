@@ -10,6 +10,9 @@ import { readBag } from './core/bag.js';
 import { readHeader } from './core/header.js';
 import { allIngredients, joinParts } from './core/ingredients.js';
 import { findProducts } from './find.js';
+import { askForLess } from './memory.js';
+
+askForLess();
 
 const base = new URL('..', import.meta.url);
 const FILES = [
@@ -47,7 +50,22 @@ async function fetchCounted(path, onBytes) {
   return out.buffer;
 }
 
-async function load() {
+/** Does this browser let a worker start helper threads that share memory? Some start them and never load their script. */
+function helpersWork() {
+  if (!self.crossOriginIsolated) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const helper = new Worker(new URL('./helper.js', import.meta.url), { type: 'module' });
+    const answer = (yes) => { helper.terminate(); resolve(yes); };
+    helper.onmessage = () => answer(true);
+    helper.onerror = () => answer(false);
+    helper.postMessage(new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true }));
+  }).catch(() => false);
+}
+
+const within = (ms, promise, otherwise) => Promise.race([promise, new Promise((resolve) => { setTimeout(resolve, ms, otherwise); })]);
+
+async function load({ cores }) {
+  const helpers = cores ? Promise.resolve(false) : helpersWork(); // finds out while the files are loading
   const total = FILES.reduce((s, f) => s + f[2], 0);
   let done = 0;
   let last = 0;
@@ -59,7 +77,7 @@ async function load() {
 
   const json = (key) => JSON.parse(text.decode(got[key]));
   ort.env.wasm.wasmPaths = new URL('vendor/', base).href;
-  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1)) : 1;
+  ort.env.wasm.numThreads = cores || ((await within(4000, helpers, false)) ? Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1)) : 1);
   ort.env.logLevel = 'error';
   ocr = await createOcr({ ort, detModel: new Uint8Array(got.det), recModel: new Uint8Array(got.rec), dictText: text.decode(got.dict), sessionOptions: { executionProviders: ['wasm'], graphOptimizationLevel: 'all' } });
   ingredients = json('ingredients');
@@ -155,12 +173,12 @@ function check({ meds, profile }) {
 
 const search = ({ query }) => findProducts(query, { registry, aliases: aliases.names, englishOf: partsOf }).map(publicProduct);
 
-const handlers = { init: () => { ready ||= load(); return ready; }, read, check, search };
+const handlers = { init: (options) => { ready ||= load(options); return ready; }, read, check, search };
 
 self.onmessage = async ({ data }) => {
   const { id, type, ...payload } = data;
   try {
-    if (type !== 'init') { ready ||= load(); await ready; }
+    if (type !== 'init') await ready;
     const result = await handlers[type](payload);
     post({ type: 'result', id, result: result === undefined ? null : result });
   } catch (error) {
