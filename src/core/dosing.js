@@ -6,6 +6,9 @@
 const UNIT = '(정(?![도해기제장상확보])|캡슐|캅셀|포(?![함장도])|ml|mL|㎖|cc|방울|매(?![일우식주월끼번])|개(?![월선봉인])|스푼|알(?![가-힣]{2})|tab|cap|T|C)';
 const NUM = '(\\d+(?:\\.\\d+)?|\\d+\\s*/\\s*\\d+)';
 
+/** No medicine for home use is taken more often than this in a day; a "7" is a misread "1". */
+export const MOST_TIMES = 6;
+
 const toNumber = (s) => {
   if (s.includes('/')) { const [a, b] = s.split('/').map((x) => Number(x.trim())); return b ? a / b : NaN; }
   return Number(s);
@@ -26,7 +29,8 @@ export function parseDosing(text, { bareNumbers = true } = {}) {
   const s = String(text || '').normalize('NFKC').replace(/\s+/g, ' ').replace(/캡[슬술습을]/g, '캡슐'); // the recogniser's usual slip
   const out = { slots: [], asNeeded: false };
 
-  let m = s.match(new RegExp('1\\s*회\\s*(?:에\\s*)?' + NUM + '(?![\\d.]|\\s*일)\\s*' + UNIT + '?'));
+  // "1일 1회 60일분" is once a day for 60 days: that "1회" is a count, not "per dose"
+  let m = s.match(new RegExp('(?<!(?:일|하루|매일)\\s{0,2})1\\s*회\\s*(?:에\\s*)?' + NUM + '(?![\\d.]|\\s*일)\\s*' + UNIT + '?'));
   if (m && toNumber(m[1]) <= 20) { out.perDose = toNumber(m[1]); if (m[2]) out.unit = m[2]; }
   if (out.perDose === undefined) {
     // "2정씩", "1포": the unit must follow the number directly, so "5mg" or "8시간" never count as a dose;
@@ -55,7 +59,7 @@ export function parseDosing(text, { bareNumbers = true } = {}) {
       || s.match(/(?:^|[^\d])([2-8])\s*(?:회|번)\s*(?:복용(?!량)|투여(?!량)|씩|$|[,\s]|\d+\s*일)/)
       || s.match(/(?:^|[^\d])(1)\s*회\s*\d+\s*일\s*[분본븐]/);
     const times = m ? COUNT[m[1]] || Number(m[1]) : 0;
-    if (times >= 1 && times <= 8) out.timesPerDay = times;
+    if (times >= 1 && times <= MOST_TIMES) out.timesPerDay = times;
   }
 
   // "5일분", "총 30일", "7일간". Not "1일 3회" or the column heading "1일 횟수": there "1일" means "a day".
@@ -72,7 +76,7 @@ export function parseDosing(text, { bareNumbers = true } = {}) {
     while (tokens.length && /^\d+(?:\.\d+)?$/.test(tokens[tokens.length - 1])) tail.unshift(Number(tokens.pop()));
     if (tail.length >= 3) {
       const [a, b, c] = tail.slice(-3);
-      if (a > 0 && a <= 20 && b >= 1 && b <= 8 && c >= 1 && c <= 365 && Number.isInteger(b) && Number.isInteger(c)) { out.perDose = a; out.timesPerDay = b; if (out.days === undefined) out.days = c; }
+      if (a > 0 && a <= 20 && b >= 1 && b <= MOST_TIMES && c >= 1 && c <= 365 && Number.isInteger(b) && Number.isInteger(c)) { out.perDose = a; out.timesPerDay = b; if (out.days === undefined) out.days = c; }
     }
   }
 

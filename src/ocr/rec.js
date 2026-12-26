@@ -19,6 +19,44 @@ export function cropLine(img, quad, { upright = false } = {}) {
   return resize(strip, outW, HEIGHT);
 }
 
+/**
+ * The same box drawn tightly around its line of print.
+ *
+ * The detector leaves a margin in proportion to the box. Around one or two digits that margin is so large that
+ * they reach the recogniser at half their proper size, and a small "60" reads as "6". This finds the band of dark
+ * rows through the middle of the box and returns a box that leaves a normal margin around it, or null when
+ * the box already is tight or shows no clear band.
+ */
+export function tightQuad(img, quad) {
+  const w = Math.max(2, Math.round(Math.max(distance(quad[0], quad[1]), distance(quad[3], quad[2]))));
+  const h = Math.max(2, Math.round(Math.max(distance(quad[0], quad[3]), distance(quad[1], quad[2]))));
+  if (h < 12) return null;
+  const { data } = cropQuad(img, quad, w, h);
+  const light = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) light[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+  // how dark the darkest marks of each row are against the paper of this box
+  const sorted = Float32Array.from(light).sort();
+  const paper = sorted[Math.floor(sorted.length * 0.8)];
+  const ink = sorted[Math.floor(sorted.length * 0.01)];
+  if (paper - ink < 25) return null;
+  const limit = paper - (paper - ink) * 0.4;
+  const dark = Array.from({ length: h }, (_, y) => { let n = 0; for (let x = 0; x < w; x++) if (light[y * w + x] < limit) n++; return n; });
+  const bands = [];
+  for (let y = 0; y < h; y++) {
+    if (!dark[y]) continue;
+    const last = bands[bands.length - 1];
+    if (last && y - last[1] <= 1) last[1] = y; else bands.push([y, y]);
+  }
+  // the band through the middle; what touches the edge belongs to the line above or below
+  const band = bands.filter(([a, b]) => b - a >= Math.max(5, h * 0.2) && a < h * 0.65 && b > h * 0.35).sort((p, q) => (q[1] - q[0]) - (p[1] - p[0]))[0];
+  if (!band || (band[0] === 0 && band[1] === h - 1)) return null;
+  const size = band[1] - band[0] + 1;
+  const top = Math.max(0, band[0] - size * 0.3); const bottom = Math.min(h, band[1] + 1 + size * 0.3);
+  if (bottom - top > h * 0.85) return null;
+  const between = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+  return [between(quad[0], quad[3], top / h), between(quad[1], quad[2], top / h), between(quad[1], quad[2], bottom / h), between(quad[0], quad[3], bottom / h)];
+}
+
 export function isTall(quad) {
   const w = Math.max(distance(quad[0], quad[1]), distance(quad[3], quad[2]));
   const h = Math.max(distance(quad[0], quad[3]), distance(quad[1], quad[2]));

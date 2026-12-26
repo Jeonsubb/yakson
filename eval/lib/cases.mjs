@@ -114,7 +114,7 @@ function makeBag(r, pools, products, forced = {}) {
     const f = (forced.dosing && forced.dosing.get(p.id)) || {};
     return {
       productId: p.id, name: p.name, codes: p.codes, printed: printedName(r, p, { allowCut: template === 'receipt' }),
-      unit, perDose: f.perDose || perDose, timesPerDay: f.timesPerDay || timesPerDay, days: f.days || days, guide: guideFor(r, pools, p),
+      unit, perDose: f.perDose || perDose, timesPerDay: (template !== 'front' && f.timesPerDay) || timesPerDay, days: f.days || days, guide: guideFor(r, pools, p),
     };
   });
   const allSame = meds.every((m) => m.timesPerDay === bagTimes);

@@ -129,3 +129,12 @@ test('a lost decimal point or a lost word leaves the amount open', () => {
   assert.equal(parseDosing('3일분 1일 2회').perDose, undefined);
   assert.equal(parseDosing('1일?회 5일분 (저녁)').timesPerDay, undefined);
 });
+
+test('"once a day for sixty days" is not six tablets, even with a digit lost', () => {
+  for (const text of ['1정씩1일1회6e일분', '1정씩 1일 1회 6?일분(취침 전 식후)', '15mL씩 1일 1회 3?일분']) {
+    const d = parseDosing(text, { bareNumbers: false });
+    assert.equal(d.perDose, text.startsWith('15') ? 15 : 1, text);
+    assert.equal(d.timesPerDay, 1, text);
+    assert.equal(d.days, undefined, text);
+  }
+});

@@ -6,7 +6,7 @@
 // there may be guide texts, ingredient lines in small type, a receipt, a blank form to fill in by hand and
 // an advertisement. The rules below say which of those a line belongs to.
 
-import { parseDosing, hasDosing, complete } from './dosing.js';
+import { parseDosing, hasDosing, complete, MOST_TIMES } from './dosing.js';
 import { maskRow } from './matcher.js';
 import { canonical, toJamo, likeness } from './hangul.js';
 import { RowLattice, latticeFromText } from './lattice.js';
@@ -85,7 +85,7 @@ function samePrint(a, b) {
   return a.product.family === b.product.family && (!a.strengthRead || !b.strengthRead);
 }
 
-const COLUMN = { perDose: /[투두부][약여][량광황랑]|1회량|용량/g, timesPerDay: /[횟윗휫찾최힛햇]수|회수/g, days: /[일입]수/g }; // with the recogniser's usual slips
+const COLUMN = { perDose: /[투두부]\s?[약여]\s?[량광황랑]|1회량|용량/g, timesPerDay: /[횟윗휫찾최힛햇]\s?수|회수/g, days: /[일입]\s?수/g }; // with the recogniser's usual slips
 const KEYS = Object.keys(COLUMN);
 
 // A photo is rarely straight. Positions are measured in the page's own directions: along the lines and down the page.
@@ -181,7 +181,7 @@ function numbersRightOf(row, from, slope) {
       const lead = [...it.text.slice(0, m.index)].length;
       const place = placeOf(row, index, lead, lead + m[0].length);
       const x = along(it, slope) + (place.at - 0.5) * it.w;
-      if (x > from) out.push({ x, text: m[0].replace(',', '.'), confidence: Math.min(place.confidence, /^\d+$/.test(it.text.trim()) && typeof it.confidence === 'number' ? it.confidence : 1) });
+      if (x > from) out.push({ x, text: m[0].replace(',', '.'), confidence: it.doubted ? 0 : Math.min(place.confidence, /^\d+$/.test(it.text.trim()) && typeof it.confidence === 'number' ? it.confidence : 1) });
     }
   });
   return out.sort((a, b) => a.x - b.x);
@@ -199,12 +199,14 @@ function columnNumbers(row, from, columns, slope, to = Infinity) {
   const drift = [];
   for (const n of numbersRightOf(row, from, slope)) {
     if (n.x >= to) break;
+    if (!(Number(n.text) <= 365)) continue; // a serial number is no amount
     const key = KEYS.reduce((a, b) => (Math.abs(n.x - columns.at[b]) < Math.abs(n.x - columns.at[a]) ? b : a));
     if (Math.abs(n.x - columns.at[key]) >= columns.gap * 0.45 || got[key] !== undefined) continue;
     drift.push(n.x - columns.at[key]);
     if (legible(n)) got[key] = n.text;
   }
-  if (drift.length) { const d = median(drift); for (const key of KEYS) columns.at[key] += d; }
+  // one number alone moves the columns only a little: it may belong to something else
+  if (drift.length > 1 || (drift.length && Math.abs(drift[0]) < columns.gap * 0.25)) { const d = median(drift); for (const key of KEYS) columns.at[key] += d; }
   return got;
 }
 
@@ -216,7 +218,7 @@ function amounts(got, decimals) {
   if (perDose && decimals && /^\d{1,2}[05]0$/.test(perDose)) perDose = perDose.slice(0, -2) + '.' + perDose.slice(-2);
   const dose = Number(perDose); const times = Number(got.timesPerDay); const days = Number(got.days);
   if (dose > 0 && dose <= 50) out.perDose = dose;
-  if (Number.isInteger(times) && times >= 1 && times <= 8) out.timesPerDay = times;
+  if (Number.isInteger(times) && times >= 1 && times <= MOST_TIMES) out.timesPerDay = times;
   if (Number.isInteger(days) && days >= 1 && days <= 365) out.days = days;
   return out.perDose === undefined && out.timesPerDay === undefined && out.days === undefined ? null : out;
 }
@@ -305,8 +307,15 @@ function namesIngredientOf(text, product) {
  * Newer bags print the active ingredient in small type under each name ("넥시움정20mg", below it "에스오메프라졸...").
  * Many ingredients are also names of generic products, so such a line must not become a second medicine.
  */
-const isIngredientLine = (spot, names, registry) => (!spot.form || SALT.test(spot.line)) && names.some((n) => n.form && n.match !== spot.match && spot.v > n.v && spot.v - n.v < 4.5 * n.h && Math.abs(spot.left - n.left) < 1.5 * n.h
-  && (spot.em < 0.85 * n.em || namesIngredientOf(spot.text, n.match.product) || registry.isIngredient(spot.line)));
+const isIngredientLine = (spot, names, registry) => (!spot.form || SALT.test(spot.line)) && names.some((n) => {
+  if (!n.form || n.match === spot.match) return false;
+  // some print it behind the name instead: "라베원정10mg  라베프라졸나트륨"
+  if (n.row === spot.row) return spot.left > n.left && (namesIngredientOf(spot.text, n.match.product) || registry.isIngredient(spot.text));
+  if (!(spot.v > n.v && spot.v - n.v < 4.5 * n.h)) return false;
+  // "칸데사르탄,에스암로디핀2.5mg": the whole line counts, also when only its second half looks like a product
+  if (Math.abs(spot.boxLeft - n.left) < 1.5 * n.h && registry.isIngredient(spot.line)) return true;
+  return Math.abs(spot.left - n.left) < 1.5 * n.h && (spot.em < 0.85 * n.em || namesIngredientOf(spot.text, n.match.product));
+});
 
 /** Is this line set like the medicines that were recognised (same column, similar type), or is it an advert, a receipt, a button? */
 function setLikeAName(spot, sure) {
@@ -337,7 +346,9 @@ export function readBag(boxes, registry, options = {}) {
   let names = rows.flatMap((row) => row.matches.filter((m) => m.status).map((m) => locate(row, m, slope)));
   names = names.filter((n) => !isIngredientLine(n, names, registry));
   // an ingredient whose product was not found above it: never taken for a product of a similar name without asking
-  for (const n of names) if (n.match.status === 'accepted' && !n.form && registry.isIngredient(n.line)) { n.match.status = 'ask'; n.match.reason = 'ingredient_name'; }
+  for (const n of names) if (n.match.status === 'accepted' && !n.form && (registry.isIngredient(n.line) || registry.isIngredient(n.text))) { n.match.status = 'ask'; n.match.reason = 'ingredient_name'; }
+  // "총수답액" is the receipt's "총수납금액" and no liquid medicine
+  names = names.filter((n) => n.match.status === 'accepted' || !isField(n.line));
   const sure = names.filter((n) => n.match.status === 'accepted');
   names = names.filter((n) => n.match.status === 'accepted' || n.match.probability >= 0.6 || setLikeAName(n, sure));
   for (const row of rows) row.real = names.filter((n) => n.row === row).map((n) => n.match);
@@ -351,8 +362,10 @@ export function readBag(boxes, registry, options = {}) {
   const lanes = lanesOf(rows, names);
   rows.forEach((row, index) => {
     row.v = down(row.items.reduce((a, b) => (b.w > a.w ? b : a)), slope);
-    // a digit the recogniser was unsure of is struck out, so that no amount is made of it
-    const said = row.items.map((_, i) => row.lattice.chars.filter((c) => c.item === i).map((c) => (/\d/.test(c.ch) && c.conf < 0.7 ? '?' : c.ch)).join('').trim());
+    // A digit the recogniser was unsure of is struck out, so that no amount is made of it. Nor is one made of
+    // the names themselves: "비유피-4정10mg" is not four tablets.
+    const inName = new Set(row.real.flatMap((m) => row.lattice.chars.slice(m.start, m.end)));
+    const said = row.items.map((it, i) => row.lattice.chars.filter((c) => c.item === i).map((c) => (inName.has(c) ? ' ' : /\d/.test(c.ch) && (it.doubted || c.conf < 0.7) ? '?' : c.ch)).join('').trim());
     row.texts = lanes.map((_, k) => row.items.map((it, i) => (!form.has(it) && laneAt(lanes, leftOf(it, slope)) === k ? said[i] : '')).filter(Boolean).join(' '));
     row.dosing = parseDosing(row.texts.join(' '), { bareNumbers: false });
     row.numbers = {};
@@ -361,7 +374,7 @@ export function readBag(boxes, registry, options = {}) {
     const endOf = (n) => { const last = row.items[Math.max(...n.match.items)]; return along(last, slope) + last.w / 2; };
     if (here.length > 1) {
       // a receipt line and a guide card side by side: the amounts between two names belong to the first
-      if (columns && index > columns.heading) here.slice(0, -1).forEach((n, i) => { if (here[i + 1].item !== n.item) n.table = amounts(columnNumbers(row, endOf(n), columns, slope, here[i + 1].left), decimals); });
+      if (columns && index > columns.heading) here.slice(0, -1).forEach((n, i) => { if (here[i + 1].item !== n.item) { n.numbers = columnNumbers(row, endOf(n), columns, slope, here[i + 1].left); n.table = amounts(n.numbers, decimals); } });
       return;
     }
     const name = here[0];
@@ -370,9 +383,20 @@ export function readBag(boxes, registry, options = {}) {
     else if (!columns && name) { const three = numbersRightOf(row, nameEnd, slope); if (three.length === 3) KEYS.forEach((key, i) => { if (legible(three[i])) row.numbers[key] = three[i].text; }); }
     else if (!columns) { const three = numbersRightOf(row, -Infinity, slope); if (three.length === 3 && plausible(three.map((n) => n.text)) && three.every(legible)) KEYS.forEach((key, i) => { row.numbers[key] = three[i].text; }); }
     row.table = amounts(row.numbers, decimals);
-    if (name) name.table = row.table;
-    else if (!columns && row.table) fill(row.dosing, row.table);
+    if (name) { name.table = row.table; name.numbers = row.numbers; } else if (!columns && row.table) fill(row.dosing, row.table);
   });
+  // "텔미칸큐정 0.5 1" and right below it, without a name, "1 3 3": on a curved page the first two belong to the
+  // line above. Which are this medicine's cannot be told from here, so none of them are used.
+  for (const n of names) {
+    const held = Object.keys(n.numbers || {});
+    if (!held.length || held.length === 3) continue;
+    const at = rows.indexOf(n.row);
+    for (const beside of [rows[at - 1], rows[at + 1]]) {
+      if (!beside || beside.real.length || Math.abs(beside.v - n.row.v) > 1.6 * n.h || !held.some((key) => beside.numbers[key] !== undefined && beside.numbers[key] !== n.numbers[key])) continue;
+      n.table = null; n.numbers = {}; if (n.row.numbers) n.row.numbers = {};
+      beside.numbers = {}; beside.table = null; beside.claimed = true;
+    }
+  }
 
   const meds = [];
   for (const n of names) {
@@ -403,12 +427,14 @@ export function readBag(boxes, registry, options = {}) {
   for (const u of unread) rows[u.row].named = true;
   const bagDosing = readLinesBetween(rows, meds, lanes, columns, decimals, slope);
   unread.push(...unnamedDoses(rows, meds, unread, slope));
+  // Where most medicines carry their own times a day, one without was not read; the instruction for all is not about it.
+  const counted = meds.filter((m) => m.dosing.timesPerDay !== undefined || m.dosing.notDaily).length;
   for (const med of meds) {
-    med.dosing = complete(med.dosing, bagDosing, Boolean(columns));
+    med.dosing = complete(med.dosing, bagDosing, Boolean(columns) || (counted >= 2 && counted >= meds.length / 2));
     delete med.lane; delete med.v; delete med.h; delete med.left; delete med.alone; delete med.below;
   }
   doubtfulDays(meds);
-  const quality = photoQuality(boxes, meds);
+  const quality = photoQuality(boxes, meds, unread, rows);
   // nothing found, or more lines lost than read: the photo is the problem
   if (!meds.length || unread.length > meds.length) quality.retake = true;
   // On a photo that reads this badly nothing is taken on trust: every match becomes a question.
@@ -476,6 +502,9 @@ function readLinesBetween(rows, meds, lanes, columns, decimals, slope) {
       const above = mine.filter((m) => m.v < row.v).pop();
       if (!above) { if (inWords(text) && (d.slots.length || d.meal || d.timesPerDay)) bagDosing = mergeBagDosing(bagDosing, d); continue; }
       if (above === mine[mine.length - 1]) { after.push({ row, d, text }); continue; }
+      // amounts printed at the end of the name's own line stand a little above it on a curved page
+      const next = mine[mine.indexOf(above) + 1];
+      if (isDoseRow(d) && !isSentence(text) && next.alone && !isDoseRow(next.dosing) && isDoseRow(above.dosing) && above.dosing.timesPerDay !== undefined && next.v - row.v < 1.5 * next.h) { fill(next.dosing, d); continue; }
       if (!above.alone) continue;
       if (isDoseRow(d) && !isSentence(text)) { if (!isDoseRow(above.dosing)) above.below = true; fill(above.dosing, d); } else fill(above.dosing, fromGuide(d, text));
     }
@@ -484,7 +513,7 @@ function readLinesBetween(rows, meds, lanes, columns, decimals, slope) {
     const last = mine[mine.length - 1];
     if (!last) return;
     const others = mine.slice(0, -1);
-    const own = last.alone && !isDoseRow(last.dosing) && (lanes.length > 1 || (others.length ? others.filter((m) => m.below).length >= Math.max(1, others.length / 2) : true));
+    const own = last.alone && !isDoseRow(last.dosing) && (lanes.length > 1 || (others.length ? others.filter((m) => m.below || (m.dosing.perDose !== undefined && m.dosing.timesPerDay !== undefined)).length >= Math.max(1, others.length / 2) : true));
     for (const { row, d, text } of after) {
       const near = row.v - last.v < Math.min(reach, lanes.length > 1 ? Infinity : 6 * last.h);
       if ((own || !inWords(text)) && near && last.alone && isDoseRow(d) && !isSentence(text)) fill(last.dosing, d);
@@ -496,13 +525,24 @@ function readLinesBetween(rows, meds, lanes, columns, decimals, slope) {
   return bagDosing;
 }
 
-/** Medicines of one bag usually last equally long. A day count that differs only by a stroke that is easily misread (1 or 7) or by a first digit is left open. */
+/**
+ * Medicines are given for up to two weeks, or by the week, or in fives. On a soft photo "30" reads as "38" or "36"
+ * and "60" as "69": such a day count is left open. Medicines of one bag also usually last equally long, so a count
+ * that differs from the others only by a stroke that is easily misread (1 or 7) or by a first digit is left open too.
+ */
+const oddDays = (n) => n > 15 && n % 5 !== 0 && n % 7 !== 0 && /[3689]$/.test(String(n));
 function doubtfulDays(meds) {
+  const read = meds.map((m) => m.dosing.days).filter((n) => n !== undefined);
+  const agreed = (n) => read.filter((d) => d === n).length >= 2 && read.every((d) => d === n || Math.floor(d / 10) !== Math.floor(n / 10));
+  for (const { dosing } of meds) if (oddDays(dosing.days) && !agreed(dosing.days)) delete dosing.days;
+  // "7" days for one and "1" for another: one of the two is misread
+  const strokes = (days) => String(days).replace(/7/g, '1');
+  const now = meds.map((m) => m.dosing.days);
+  meds.forEach(({ dosing }, i) => { if (now[i] !== undefined && now.some((n) => n !== undefined && n !== now[i] && strokes(n) === strokes(now[i]))) delete dosing.days; });
   const counts = new Map();
   for (const { dosing } of meds) if (dosing.days !== undefined) counts.set(dosing.days, (counts.get(dosing.days) || 0) + 1);
   const [usual, votes] = [...counts].sort((a, b) => b[1] - a[1])[0] || [];
   if (!(votes >= 2)) return;
-  const strokes = (days) => String(days).replace(/7/g, '1');
   for (const { dosing } of meds) {
     if (dosing.days === undefined || dosing.days === usual || counts.get(dosing.days) > 1) continue;
     const a = strokes(dosing.days); const b = strokes(usual);
@@ -586,16 +626,20 @@ function unionBox(items) {
  * Is this photo good enough to rely on? The recogniser reports how sure it is of every line. The app asks for a
  * better photo, and takes nothing on trust from this one, when
  *   - the typical line reads badly,
- *   - the typical medicine name reads badly, even if the large print around it is fine, or
+ *   - the typical medicine name reads badly, even if the large print around it is fine,
  *   - a quarter of the lines came out as gibberish: then some of them were medicines.
  */
-export function photoQuality(boxes, meds, { retakeBelow = 0.8, namesBelow = 0.9, gibberish = 0.6, gibberishShare = 0.25 } = {}) {
+export function photoQuality(boxes, meds, unread = [], rows = [], { retakeBelow = 0.8, namesBelow = 0.9, gibberish = 0.6, gibberishShare = 0.25 } = {}) {
   const read = boxes.filter((b) => b.text && typeof b.confidence === 'number');
   const lines = read.filter((b) => b.text.trim().length >= 4);
   if (lines.length < 3) return { lines: lines.length, confidence: 0, retake: true };
   const confidence = median(lines.map((b) => b.confidence));
   const names = median(meds.filter((m) => m.match.status === 'accepted').map((m) => m.match.confidence));
+  // An envelope says "three times a day" in large print and names the medicines in small: what counts is how the
+  // lines with the medicines read, also those that only raised a question.
+  const sureOf = (list) => { const known = list.map((it) => it.confidence).filter((c) => typeof c === 'number'); return known.length ? Math.min(...known) : 1; };
+  const listed = median([...meds.map((m) => sureOf(m.match.items.map((i) => rows[m.row].items[i]))), ...unread.map((u) => sureOf(rows[u.row].items.filter((it) => /[가-힣]{2}/.test(it.text))))]);
   const words = read.filter((b) => !/^[\d.,\s]+$/.test(b.text));
   const lost = words.filter((b) => b.confidence < gibberish).length / Math.max(1, words.length);
-  return { lines: lines.length, confidence, names, lost, retake: confidence < retakeBelow || (names !== undefined && names < namesBelow) || lost > gibberishShare };
+  return { lines: lines.length, confidence, names, listed, lost, retake: confidence < retakeBelow || (names !== undefined && names < namesBelow) || listed < retakeBelow || lost > gibberishShare };
 }

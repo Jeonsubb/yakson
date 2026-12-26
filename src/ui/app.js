@@ -474,11 +474,11 @@ function renderPlan() {
   const stopped = new Set(((state.check && state.check.findings) || []).filter((f) => f.severity === 'stop').flatMap((f) => f.meds));
   const item = (m) => {
     const d = m.dosing;
-    const amount = d.perDose !== undefined ? `× ${number(d.perDose)}${d.unit && lang() === 'ko' ? d.unit : ''}` : '';
+    const amount = d.perDose !== undefined ? h('span', { class: 'amount' }, `× ${number(d.perDose)}${d.unit && lang() === 'ko' ? d.unit : ''}`) : null;
     const parts = d.meal ? [d.mealMinutes ? t('minutes', { n: d.mealMinutes }) : '', t(`meal_${d.meal}`)].filter(Boolean) : [];
     const meal = (lang() === 'ko' ? parts.reverse() : parts).join(' '); // "30 min after eating", "식후 30분"
     const bag = bagOf(m);
-    return h('li', { class: stopped.has(m.id) ? 'askfirst' : null }, h('b', {}, spoken(m)), ' ', amount, stopped.has(m.id) ? h('em', {}, t('askFirst')) : null, h('span', {}, [d.notDaily ? everyText(d.notDaily) : '', bag ? t('bag', { n: bag.n }) : t('addedByName'), meal].filter(Boolean).join(', ')));
+    return h('li', { class: stopped.has(m.id) ? 'askfirst' : null }, h('b', {}, spoken(m)), ' ', amount, ' ', stopped.has(m.id) ? h('em', {}, t('askFirst')) : null, h('span', {}, [d.notDaily ? everyText(d.notDaily) : '', bag ? t('bag', { n: bag.n }) : t('addedByName'), meal].filter(Boolean).join(', ')));
   };
   const column = (title, list) => h('div', { class: 'slot' }, h('h3', {}, title), h('ul', {}, list.map(item)));
   return mount(el, h('h2', {}, t('plan')), h('p', { class: 'fine' }, t('planHelp'), stopped.size ? [' ', t('planStopped')] : null),

@@ -3,7 +3,7 @@
 // so the exact same pre- and post-processing is measured and shipped.
 
 import { detInput, boxesFromMap } from './det.js';
-import { cropLine, recInput, decode, parseDict, isTall, flip180 } from './rec.js';
+import { cropLine, recInput, decode, parseDict, isTall, flip180, tightQuad } from './rec.js';
 import { rotate90 } from './image.js';
 
 export async function createOcr({ ort, detModel, recModel, dictText, sessionOptions = {}, maxSide = 960, batchSize = 8, detOptions = {} }) {
@@ -86,6 +86,13 @@ export async function createOcr({ ort, detModel, recModel, dictText, sessionOpti
     const all = await recognise([...strips, ...extra], (done, total) => onProgress({ stage: 'recognising', done, total }));
     const results = all.slice(0, strips.length);
     tall.forEach((i, k) => { const alt = all[strips.length + k]; if (alt.text && alt.confidence > results[i].confidence) results[i] = alt; });
+    // Bare numbers are the amounts, and they have no context that would give a misreading away. They are read a
+    // second time from a tighter crop; a number that does not come out the same both times is marked as doubted.
+    const doubted = new Set();
+    const numbers = found.map((b, i) => i).filter((i) => /^[\d.,\s]+$/.test(results[i].text) && results[i].text.trim().length <= 8);
+    const again = numbers.map((i) => [i, tightQuad(img, found[i].quad)]).filter(([, quad]) => quad);
+    const second = await recognise(again.map(([, quad]) => cropLine(img, quad, { upright: true })));
+    again.forEach(([i], k) => { if (digitsOf(second[k].text) !== digitsOf(results[i].text)) doubted.add(i); });
     timing.recognise = now() - t;
 
     const boxes = found.map((b, i) => {
@@ -93,7 +100,7 @@ export async function createOcr({ ort, detModel, recModel, dictText, sessionOpti
       const ys = b.quad.map((p) => p[1]);
       return {
         text: results[i].text, confidence: results[i].confidence, charConfidence: results[i].charConfidence, lattice: results[i].lattice,
-        quad: b.quad, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], detScore: b.score,
+        quad: b.quad, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], detScore: b.score, ...(doubted.has(i) ? { doubted: true } : {}),
       };
     }).filter((b) => b.text.trim().length > 0);
     return { boxes, timing, size: [img.width, img.height], turned: turned % 4, image: img };
@@ -102,5 +109,7 @@ export async function createOcr({ ort, detModel, recModel, dictText, sessionOpti
   return { read, dict };
 }
 
+/** "2  60" and "260" show the same digits; "2 6" does not. A decimal point counts. */
+const digitsOf = (text) => text.replace(/[\s.,]+/g, (gap) => (/[.,]/.test(gap) ? '.' : ''));
 const width = (quad) => Math.hypot(quad[1][0] - quad[0][0], quad[1][1] - quad[0][1]);
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());

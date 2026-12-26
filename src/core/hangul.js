@@ -66,6 +66,19 @@ export function canonical(text, { dropParens = true } = {}) {
   return s;
 }
 
+/**
+ * A registered name without what stands in brackets behind it, the ingredient and the export name.
+ * Some ninety entries of the register never close a bracket, or close one too many: those are cut where it goes wrong.
+ */
+export function bareName(name) {
+  let s = String(name).normalize('NFKC');
+  let prev;
+  do { prev = s; s = s.replace(/\([^()]*\)|\[[^\[\]]*\]/g, ''); } while (s !== prev);
+  const open = s.search(/[([]/);
+  if (open >= 2) s = s.slice(0, open);
+  return s.replace(/(?:수출)?명[:：].*$/, '').replace(/[\d.:→~∼-]*[)\]].*$/, '').replace(/\s+/g, '');
+}
+
 /** Jamo form used for fuzzy comparison. */
 export function matchKey(text, options) {
   return toJamo(canonical(text, options));

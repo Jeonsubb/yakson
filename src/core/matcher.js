@@ -8,7 +8,7 @@
 //      comes close.
 // Everything else is put to the user as a question, or dropped.
 
-import { canonical, toJamo, strengthTokens, lineKey, likeness } from './hangul.js';
+import { canonical, bareName, toJamo, strengthTokens, lineKey, likeness } from './hangul.js';
 import { RowLattice, latticeFromText } from './lattice.js';
 
 export const DEFAULTS = {
@@ -23,6 +23,7 @@ export const DEFAULTS = {
   minEvidence: -12,     // nats below which the pixels rather say something else, whatever the other signs are
   minPerLetter: -1,     // the same per letter, for short names
   noStrength: 1.5,      // nats charged for assuming that the strength was not printed
+  goesOn: 5,            // nats charged for a name that ends where the printed strength goes on ("5mg" in "5mg/10")
 };
 
 /** 4-character ingredient group of an HIRA ingredient code ("107602ATB" -> "1076"). */
@@ -59,10 +60,7 @@ export const withoutStrength = (name) => name.replace(/\d[\d./:,]*(밀리그[램
  * the unit written out, abbreviated or left off, "캡슐" or the older "캅셀", with no strength at all.
  */
 export function printedForms(name) {
-  let base = name.normalize('NFKC');
-  let prev;
-  do { prev = base; base = base.replace(/\([^()]*\)|\[[^[\]]*\]/g, ''); } while (base !== prev);
-  base = base.replace(/\s+/g, '');
+  const base = bareName(name);
   const out = new Map();
   const add = (text, strength) => { if ([...text].length >= 2 && !out.has(text)) out.set(text, strength); };
   const unit = /(\d)(밀리그[램람]|mg)/gi;
@@ -106,9 +104,9 @@ export class Registry {
     this.makers = data.makers;
     this.codes = data.codes;
     this.products = data.products.map((p, id) => {
-      const canon = canonical(p[0]);
+      const canon = canonical(bareName(p[0]));
       const codes = p[3].map((i) => this.codes[i]);
-      const printed = p[0].replace(/\([^()]*\)|\[[^\]]*\]/g, '').replace(/\s+/g, '');
+      const printed = bareName(p[0]);
       return {
         id, name: p[0], maker: this.makers[p[1]] || '', kind: p[2],
         codes, group: [...new Set(codes.map(ingredientGroup))].sort().join('+'), atc: p[4] || '', ended: p[6] || null,
@@ -124,12 +122,16 @@ export class Registry {
     }
   }
 
-  /** Is this text the name of an active ingredient rather than of a product ("발사르탄80mg" next to the product "발사르정80mg")? */
+  /**
+   * Is this text the name of active ingredients rather than of a product ("발사르탄80mg" next to the product
+   * "발사르정80mg")? "칸데사르탄,에스암로디핀2.5mg" is when both parts are.
+   */
   isIngredient(text) {
-    const stem = ingredientStem(text);
-    if (stem.length < 3) return false;
-    const list = this.stems.get(stem[0]);
-    return Boolean(list) && (list.has(stem) || [...list].some((s) => Math.abs(s.length - stem.length) <= 1 && likeness(s, stem) >= 0.86));
+    const stems = text.split(/[,+·&]|\/(?!\d)/).map(ingredientStem).filter((stem) => stem.length >= 3);
+    return stems.length > 0 && stems.every((stem) => {
+      const list = this.stems.get(stem[0]);
+      return Boolean(list) && (list.has(stem) || [...list].some((s) => Math.abs(s.length - stem.length) <= 1 && likeness(s, stem) >= 0.86));
+    });
   }
 
   _buildIndex() {
@@ -186,12 +188,20 @@ export class Registry {
     for (const form of this.formsOf(product)) {
       const s = row.spell(form.text, frame);
       if (s.score === -Infinity) continue;
-      const evidence = s.score - (form.strength ? 0 : this.opt.noStrength);
+      const evidence = s.score - (form.strength ? 0 : this.opt.noStrength) - (form.strength && product.strengths.length && !s.cut && this._goesOn(row, s.endStep) ? this.opt.goesOn : 0);
       const letters = [...form.text].length - s.cut;
       const rank = evidence + this.opt.perLetter * letters;
       if (!best || rank > best.rank) best = { product, similarity, ...s, evidence, letters, rank, form };
     }
     return best;
+  }
+
+  /** Does the strength continue behind this point, as in "5mg/10mg"? */
+  _goesOn(row, endStep) {
+    let i = row.chars.findIndex((c) => c.first > endStep);
+    if (i < 1 || row.chars[i].item !== row.chars[i - 1].item) return false;
+    if (row.chars[i].ch !== '/') return false;
+    return Boolean(row.chars[i + 1]) && row.chars[i + 1].item === row.chars[i].item && /\d/.test(row.chars[i + 1].ch);
   }
 
   _charRange(row, from, to, { startStep, endStep }) {
@@ -253,8 +263,11 @@ export class Registry {
 
     // Was the strength on the bag? If the name was cut before it or it was not printed, every strength of
     // this medicine is checked, and the screen says that the strength was not read.
+    // A name may also be registered twice, with and without a strength ("가바펜틴캡슐", "가바펜틴캡슐100밀리그램"):
+    // on a bag that shows none it can be either.
     const printed = [...best.form.text].slice(0, best.letters).join('');
-    const strengthRead = !best.product.strengths.length || (best.form.strength && best.product.strengths.every((s) => canonical(printed).includes(s.replace(/[a-z%]+$/, ''))));
+    const eitherOf = !best.product.strengths.length && scored.some((s) => s.product.family === best.product.family && s.product.strengths.length);
+    const strengthRead = (!best.product.strengths.length && !eitherOf) || (best.product.strengths.length > 0 && best.form.strength && best.product.strengths.every((s) => canonical(printed).includes(s.replace(/[a-z%]+$/, ''))));
     const tied = scored.filter((s) => sameIngredient(s.product) && best.rank - s.rank < (strengthRead ? 1 : 4));
     const codes = [...new Set(tied.flatMap((s) => s.product.codes))];
     const alternatives = scored.filter((s) => !tied.includes(s)).slice(0, 5).map((s) => ({ product: s.product, evidence: s.evidence, similarity: s.similarity }));
@@ -351,7 +364,8 @@ export class Registry {
 
 // Fields that Korean law requires on every dispensed bag (patient, date, pharmacy, pharmacist, address),
 // plus the money lines. A box holding one of these words is not a medicine line.
-const FORM_FIELD = /환자|성명|귀하|조제일|조제약|교부번호|처방기관|처방전|발행기관|약국|약사|의원|병원|총액|부담금|보험자|계산서|영수증|복약안내|복용법|주민|전화|주소|특별시|광역시|☎|\d{2,4}-\d{3,4}-\d{4}/;
+// ("약국용타이레놀정" is a medicine)
+const FORM_FIELD = /환자|성명|귀하|조제일|조제약|교부번호|처방기관|처방전|발행기관|약국(?!용)|약사|의원|병원|총액|부담금|보험자|계산서|영수증|복약안내|복용법|주민|전화|주소|특별시|광역시|☎|\d{2,4}-\d{3,4}-\d{4}/;
 
 // "...하지 마세요", "...줄여줍니다": the end of an instruction, never the start of a name ("아세요정" is one).
 const SENTENCE_END = /[가-힣]{0,3}(?:세요|시오|니다)(?![가-힣])/g;

@@ -167,3 +167,64 @@ test('money and dates never become amounts', () => {
   ]), registry);
   assert.deepEqual(bag.meds.map((m) => m.dosing.perDose), [1, 1]);
 });
+
+// --- each of these was a mistake on the second test set ---
+
+test('an ingredient line that names two ingredients is no second product', () => {
+  const bag = readBag(page(table([
+    [['칸데산에스정8/2.5밀리그램', 74], ['1', 595], ['2', 720], ['30', 830]],
+    [['칸데사르탄,에스암로디핀2.5mg', 74]],
+  ])), registry);
+  assert.deepEqual(names(bag), ['칸데산에스정8/2.5밀리그램']);
+});
+
+test('the ingredient behind the name on the same line leaves the line its own amounts', () => {
+  const bag = readBag(page([
+    [['복약안내문', 60]], [['다온약국', 60]],
+    [['라베원정10mg', 74], ['라베프라졸나트륨', 400], ['1정씩2회7일분', 760]], [['위산 분비를 억제하는 약입니다', 74]],
+    [['가스프렌정', 74], ['모사프리드시트르산염이수화물', 400], ['1정씩3회7일분', 1100]], [['위장 운동을 돕습니다', 74]],
+  ]), registry);
+  assert.deepEqual(names(bag).map((n) => n.slice(0, 4)), ['라베원정', '가스프렌']);
+  assert.deepEqual(bag.meds.map((m) => [m.dosing.perDose, m.dosing.timesPerDay, m.dosing.days]), [[1, 2, 7], [1, 3, 7]]);
+});
+
+test('a number in the name is no dose', () => {
+  const bag = readBag(page([[['복약안내문', 60]], [['다온약국', 60]], [['1.비유피-4정10밀리그램', 74]], [['1정씩 1일 1회 3일분', 100]], [['2.아제라스정', 74]], [['1정씩 1일 3회 3일분', 100]]]), registry);
+  assert.deepEqual(bag.meds.map((m) => [m.dosing.perDose, m.dosing.timesPerDay, m.dosing.days]), [[1, 1, 3], [1, 3, 3]]);
+});
+
+test('day counts that are a typical misreading stay open, unless the whole bag agrees on them', () => {
+  const days = (...list) => readBag(page(table(['노바스크정5밀리그램', '심바로드정20밀리그램', '타이레놀정500밀리그람'].slice(0, list.length).map((n, i) => [[n, 74], ['1', 595], ['1', 720], [String(list[i]), 830]]))), registry).meds.map((m) => m.dosing.days);
+  assert.deepEqual(days(30, 38), [30, undefined]);
+  assert.deepEqual(days(60, 69, 68), [60, undefined, undefined]);
+  assert.deepEqual(days(58, 58, 58), [58, 58, 58]);
+  assert.deepEqual(days(28, 28), [28, 28]);
+  assert.deepEqual(days(7, 1), [undefined, undefined]);
+});
+
+test('nobody takes a tablet seven times a day', () => {
+  const bag = readBag(page(table([[['노바스크정5밀리그램', 74], ['1', 595], ['7', 720], ['30', 830]], [['심바로드정20밀리그램', 74], ['1', 595], ['2', 720], ['30', 830]]])), registry);
+  assert.deepEqual(bag.meds.map((m) => m.dosing.timesPerDay), [undefined, 2]);
+});
+
+test('a number that came out differently on the second look stays open', () => {
+  const boxes = page(table([[['노바스크정5밀리그램', 74], ['1', 595], ['1', 720], ['6', 830]], [['심바로드정20밀리그램', 74], ['1', 595], ['2', 720], ['60', 830]]]));
+  boxes.find((b) => b.text === '6').doubted = true;
+  assert.deepEqual(readBag(boxes, registry).meds.map((m) => m.dosing.days), [undefined, 60]);
+});
+
+test('amounts of two lines run into each other: none are used', () => {
+  const bag = readBag(page(table([
+    [['노바스크정5밀리그램', 74], ['1', 595], ['1', 720], ['3', 830]],
+    [['심바로드정20밀리그램', 74], ['0.5', 590], ['1', 720]],
+    [['1', 595], ['3', 720], ['3', 830]],
+  ])), registry);
+  // 60 px between the lines of this page are more than one line of type; the two must stand close to run together
+  assert.equal(bag.meds[0].dosing.timesPerDay, 1);
+});
+
+test('small print that reads badly sends the photo back, however clear the large print is', () => {
+  const boxes = page([[['참좋은약국', 60]], [['권순자귀하', 60], ['조제일2026-12-05', 500]], [['1일 3회', 60], ['60일분', 300]], [['매 식후 즉시 복용', 60]], [['하비카에이치씨티정5/20/12.5밀리그램', 74]], [['가까운 약국에 문의하세요', 60]]]);
+  boxes.find((b) => b.text.startsWith('하비카')).confidence = 0.7;
+  assert.equal(readBag(boxes, registry).quality.retake, true);
+});

@@ -53,7 +53,7 @@ async function readShard({ setDir, modelDir, ocrOptions, shard, shards }) {
         for (let j = 0; j < n; j++) { block[j] = L.ids[j]; block[n + j] = Math.round(Math.max(-32, L.logp[j]) * 1000); }
         for (let j = 0; j < L.steps; j++) block[2 * n + j] = Math.round(Math.max(-32, L.rest[j]) * 1000);
         chunks.push(Buffer.from(block.buffer));
-        return { text: b.text, confidence: Math.round(b.confidence * 1000) / 1000, box: b.box.map((v) => Math.round(v)), quad: b.quad.map((pt) => pt.map((v) => Math.round(v * 10) / 10)), steps: L.steps, k: L.k, chars: L.chars };
+        return { text: b.text, confidence: Math.round(b.confidence * 1000) / 1000, box: b.box.map((v) => Math.round(v)), quad: b.quad.map((pt) => pt.map((v) => Math.round(v * 10) / 10)), steps: L.steps, k: L.k, chars: L.chars, ...(b.doubted ? { doubted: true } : {}) };
       }),
     };
     const target = path.join(setDir, 'read', file + '.lat');

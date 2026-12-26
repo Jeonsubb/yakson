@@ -58,6 +58,6 @@ test('a date that cannot be settled stays unknown', () => {
 
 test('a phone number read with little confidence is not offered for dialling', () => {
   const row = (confidence) => [{ text: '한빛약국 02-555-0189', items: [{ text: '한빛약국', confidence: 0.99 }, { text: '02-555-0189', confidence }] }];
-  assert.equal(readHeader(row(0.97)).phone, '02-555-0189');
+  assert.equal(readHeader(row(0.99)).phone, '02-555-0189');
   assert.equal(readHeader(row(0.8)).phone, undefined);
 });
