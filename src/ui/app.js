@@ -44,7 +44,7 @@ async function underServiceWorker() {
     if (!window.crossOriginIsolated && navigator.serviceWorker.controller && !sessionStorage.getItem('reloaded')) {
       sessionStorage.setItem('reloaded', '1');
       location.reload();
-      await new Promise(() => {});
+      await new Promise((resolve) => { setTimeout(resolve, 4000); }); // if the reload was cancelled, go on with one core
     }
   } catch { /* without it the page still works, on one core and online */ }
 }
@@ -252,7 +252,7 @@ function photoFigure(bag) {
   const [w, hgt] = bag.size;
   const pts = (q) => q.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ');
   const quadOf = (m) => m.quad || [[m.box[0], m.box[1]], [m.box[2], m.box[1]], [m.box[2], m.box[3]], [m.box[0], m.box[3]]];
-  return h('figure', { class: 'photo' },
+  return h('figure', { class: 'photo', style: `aspect-ratio:${w}/${hgt}` },
     h('img', { src: bag.url, alt: t('bag', { n: bag.n }), width: w, height: hgt }),
     h('svg', { viewBox: `0 0 ${w} ${hgt}`, 'aria-hidden': 'true' },
       bag.lines.map((l) => h('polygon', { class: 'line', points: pts(l.quad) })),
@@ -268,13 +268,14 @@ function medRow(med) {
   const p = med.product;
   const ingredient = ingredientLine(p);
   return h('li', { class: 'med', onmouseenter: () => hover(med, true), onmouseleave: () => hover(med, false) },
-    med.strip && h('img', { class: 'strip', src: med.strip, alt: med.read }),
     h('div', { class: 'medtext' },
-      h('div', { class: 'name' }, h('b', { lang: 'ko' }, p.short), h('button', { type: 'button', class: 'x', 'aria-label': `${t('remove')} ${p.short}`, title: t('remove'), onclick: () => drop(med) }, '×')),
+      med.strip && h('img', { class: 'strip', src: med.strip, alt: med.read }),
+      h('b', { class: 'name', lang: 'ko' }, p.short),
       ingredient && h('div', { class: 'ing' }, ingredient),
       med.strengthOther ? h('p', { class: 'fine warn' }, t('strengthOther', { s: med.strengthOther })) : !med.strengthRead && h('p', { class: 'fine' }, t('strengthUnread')),
       !p.checkable && h('p', { class: 'fine warn' }, t('uncheckable', { names: p.short }))),
     doseFields(med),
+    h('button', { type: 'button', class: 'x', 'aria-label': `${t('remove')} ${p.short}`, title: t('remove'), onclick: () => drop(med) }, '×'),
     howRead(med));
 }
 
@@ -318,8 +319,8 @@ function bagSheet(bag) {
 
 function renderBags() {
   const add = h('div', { class: 'add' },
-    h('label', { class: 'button primary' }, t('photo'), h('input', { type: 'file', accept: 'image/*', capture: 'environment', onchange: pick })),
-    h('label', { class: 'button' }, t('choose'), h('input', { type: 'file', accept: 'image/*', multiple: true, onchange: pick })),
+    h('label', { class: 'button primary camera' }, t('photo'), h('input', { type: 'file', accept: 'image/*', capture: 'environment', onchange: pick })),
+    h('label', { class: 'button choose' }, t('choose'), h('input', { type: 'file', accept: 'image/*', multiple: true, onchange: pick })),
     !state.bags.length && h('button', { type: 'button', class: 'button', id: 'sample', onclick: loadSamples }, t('sample')),
     h('p', { class: 'fine' }, t('privacy')));
   const byName = h('div', { class: 'sheet manual' },
@@ -374,7 +375,7 @@ function cards() {
 function describe(f, meds) {
   const [a, b] = f.meds.map((id) => meds.find((m) => m.id === id)).filter(Boolean);
   const names = { a: a ? longName(a) : '', b: b ? longName(b) : '' };
-  const ing = f.ingredientKo ? (lang() === 'en' ? englishIngredient(f, meds) : f.ingredientKo) : '';
+  const ing = f.ingredientKo ? (lang() === 'en' && f.ingredientEn ? f.ingredientEn : f.ingredientKo) : '';
   switch (f.type) {
     case 'dose_over': return [t('f_dose_over', { ing }), t('b_dose_over', { total: number(f.total), max: number(f.max), unit: f.unit })];
     case 'dose_shared': return [t('f_dose_shared'), f.total === null ? t('b_dose_shared_unknown', { ing, max: number(f.max), unit: f.unit }) : t('b_dose_shared', { ing, total: number(f.total), max: number(f.max), unit: f.unit })];
@@ -390,13 +391,6 @@ function describe(f, meds) {
     case 'people': return [t('f_people'), t('b_people', { a: f.pair[0].n, b: f.pair[1].n })];
     default: return [t(`f_${f.type}`), t(`b_${f.type}`, names)];
   }
-}
-
-/** The ceiling table names ingredients in Korean only; the shared English ingredient comes from the medicines. */
-function englishIngredient(f, meds) {
-  const lists = f.meds.map((id) => meds.find((m) => m.id === id)).filter(Boolean).map((m) => m.product.ingredientEn.split(' / ').map((s) => s.trim().split(' ')[0]));
-  if (!lists.length) return f.ingredientKo;
-  return lists[0].find((w) => w && lists.every((l) => l.some((x) => x.toLowerCase() === w.toLowerCase()))) || lists[0][0] || f.ingredientKo;
 }
 
 function reasonBlock(f) {
@@ -465,7 +459,7 @@ function renderCheck() {
 function renderJump(stops, cares, open, checked = 0) {
   const bar = $('jump');
   bar.hidden = !(stops || cares || open || checked);
-  bar.className = stops ? 'stop' : '';
+  bar.classList.toggle('stop', stops > 0);
   bar.textContent = stops ? t('summaryStop', { n: stops }) : cares ? t('summaryCare', { n: cares }) : open ? t(open === 1 ? 'jumpOpen' : 'jumpOpens', { n: open }) : t('summaryClear', { n: checked });
 }
 
@@ -479,7 +473,8 @@ function renderPlan() {
   const item = (m) => {
     const d = m.dosing;
     const amount = d.perDose !== undefined ? `× ${number(d.perDose)}${d.unit && lang() === 'ko' ? d.unit : ''}` : '';
-    const meal = d.meal ? [t(`meal_${d.meal}`), d.mealMinutes ? t('minutes', { n: d.mealMinutes }) : ''].filter(Boolean).join(' ') : '';
+    const parts = d.meal ? [d.mealMinutes ? t('minutes', { n: d.mealMinutes }) : '', t(`meal_${d.meal}`)].filter(Boolean) : [];
+    const meal = (lang() === 'ko' ? parts.reverse() : parts).join(' '); // "30 min after eating", "식후 30분"
     const bag = bagOf(m);
     return h('li', {}, h('b', {}, spoken(m)), ' ', amount, h('span', {}, [d.notDaily ? everyText(d.notDaily) : '', bag ? t('bag', { n: bag.n }) : t('addedByName'), meal].filter(Boolean).join(', ')));
   };
@@ -525,5 +520,7 @@ const saved = (() => { try { return localStorage.getItem('lang'); } catch { retu
 setLang(new URLSearchParams(location.search).get('lang') || saved || 'en');
 $('langswitch').addEventListener('click', () => { const next = lang() === 'en' ? 'ko' : 'en'; setLang(next); try { localStorage.setItem('lang', next); } catch { /* private mode */ } renderAll(); });
 renderAll();
+// the bar at the bottom of a phone screen points to the check; once the check is on screen it has done its job
+new IntersectionObserver(([entry]) => $('jump').classList.toggle('there', entry.isIntersecting), { rootMargin: '-20% 0px -20% 0px' }).observe($('check'));
 started = start();
 call('init').catch((error) => { state.error = error.message; renderStatus(); });

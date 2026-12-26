@@ -8,6 +8,7 @@ import { Registry } from './core/matcher.js';
 import { DurEngine } from './core/dur.js';
 import { readBag } from './core/bag.js';
 import { readHeader } from './core/header.js';
+import { ingredientParts, joinParts } from './core/ingredients.js';
 
 const base = new URL('..', import.meta.url);
 const FILES = [
@@ -23,6 +24,7 @@ let ingredients = null;
 let notes = null;
 let aliases = null;
 let ready = null;
+let limitNames = null; // Korean ingredient name in the daily-limit table -> English
 
 const post = (message, transfer) => self.postMessage(message, transfer || []);
 
@@ -64,26 +66,48 @@ async function load() {
   aliases = json('aliases');
   registry = new Registry(json('registry'), { alphabet: new Alphabet(ocr.dict), model: json('model') });
   engine = new DurEngine(json('dur'), ingredients);
+  limitNames = englishLimitNames();
   post({ type: 'progress', stage: 'ready', threads: ort.env.wasm.numThreads, products: registry.products.length });
 }
 
-/** "amlodipine besylate (as amlodipine)" -> "amlodipine" */
-function plainIngredient(code) {
-  const { en, ko } = engine.ingredientName(code);
-  const as = en.match(/\(as ([^)]+)\)/);
-  const name = (as ? as[1] : en).replace(/\s+/g, ' ').trim();
-  return { en: name, ko };
+const partsOf = (code) => ingredientParts(engine.ingredientName(code).en);
+
+// Ingredients of the daily-limit table that are only sold in combinations.
+const COMBINED_ONLY = { 에제티미브: 'ezetimibe', 리나글립틴: 'linagliptin', 글리벤클라미드: 'glibenclamide', 로베글리타존황산염: 'lobeglitazone', 엔타카폰: 'entacapone', 카페인무수물: 'caffeine', 삭사글립틴: 'saxagliptin', 레보도파: 'levodopa', 히드로클로로티아지드: 'hydrochlorothiazide', 옥시코돈염산염: 'oxycodone', 알로글립틴: 'alogliptin', 트리플루리딘: 'trifluridine', 파마브롬: 'pamabrom' };
+
+/** The daily-limit table names ingredients in Korean only; products that contain nothing else give the English name. */
+function englishLimitNames() {
+  const out = { ...COMBINED_ONLY };
+  for (const [code, list] of Object.entries(engine.dur.dose)) {
+    if (list.length !== 1 || out[list[0][0]]) continue;
+    const parts = partsOf(code);
+    if (parts.length === 1) out[list[0][0]] = parts[0];
+  }
+  return out;
+}
+
+/** "에페신정(에페리손염산염)(수출명:에페잔정(Epezantablet))": without the export name, and without any brackets. */
+function plainNames(name) {
+  const at = name.search(/[([]수출명/);
+  let official = name;
+  if (at >= 0) {
+    let depth = 0; let end = at;
+    for (; end < name.length; end++) { if ('(['.includes(name[end])) depth++; if (')]'.includes(name[end]) && --depth === 0) break; }
+    official = name.slice(0, at) + name.slice(end + 1);
+  }
+  let short = official;
+  for (let prev = null; prev !== short;) { prev = short; short = short.replace(/\([^()]*\)|\[[^[\]]*\]/g, ''); }
+  return { name: official.trim(), short: short.trim() || official.trim() };
 }
 
 function publicProduct(p) {
   const codes = p.codes;
-  const seen = new Set();
-  const names = [];
-  for (const c of codes) { const n = plainIngredient(c); const key = n.en || n.ko; if (key && !seen.has(key)) { seen.add(key); names.push(n); } }
+  // one name may stand for several strengths, which share their ingredients
+  const names = [...new Map(codes.map((code) => { const text = joinParts(partsOf(code)); return [text, text]; })).keys()].filter(Boolean);
   const inBrackets = p.name.match(/\(([^()]*[가-힣][^()]*)\)/);
   return {
-    id: p.id, name: p.name.replace(/\[[^\]]*\]/g, '').replace(/\(수출명[^)]*\)/g, ''), short: p.name.replace(/\([^()]*\)|\[[^\]]*\]/g, '').trim(), maker: p.maker,
-    codes, ingredientEn: names.length ? names.map((n) => n.en).filter(Boolean).join(' / ') : '', ingredientKo: inBrackets ? inBrackets[1] : '', classNo: codes.length && ingredients[codes[0]] ? ingredients[codes[0]][2] : '', checkable: codes.length > 0, ended: p.ended,
+    id: p.id, ...plainNames(p.name), maker: p.maker,
+    codes, ingredientEn: names.slice(0, 2).join(' / '), ingredientKo: inBrackets ? inBrackets[1] : '', classNo: codes.length && ingredients[codes[0]] ? ingredients[codes[0]][2] : '', checkable: codes.length > 0, ended: p.ended,
   };
 }
 
@@ -111,6 +135,7 @@ async function read({ image }) {
 function check({ meds, profile }) {
   const out = engine.check(meds, profile);
   for (const f of out.findings) {
+    if (f.ingredientKo) f.ingredientEn = limitNames[f.ingredientKo] || '';
     if (f.reasonKo) {
       if (f.type === 'contraindicated_pair') f.reasonEn = notes.reasons[f.reasonIndex];
       else if (f.type === 'dose_over' || f.type === 'dose_shared') f.reasonEn = notes.doseNotes[engine.dur.doseNotes.indexOf(f.reasonKo)] || '';

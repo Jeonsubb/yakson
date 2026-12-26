@@ -1,5 +1,6 @@
 // A plain static file server for trying the page locally: `npm run serve`, then http://localhost:8080
-// It sets no special headers on purpose, so what works here works on any static host.
+// Apart from "check again", so that an edited file is seen at once, it sets no headers on purpose:
+// what works here works on any static host.
 
 import http from 'node:http';
 import fs from 'node:fs';
@@ -15,7 +16,7 @@ http.createServer((req, res) => {
   if (file.endsWith(path.sep)) file += 'index.html';
   fs.stat(file, (error, stat) => {
     if (error || !stat.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain' }).end('not found'); return; }
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Content-Length': stat.size, 'Last-Modified': stat.mtime.toUTCString() });
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Content-Length': stat.size, 'Last-Modified': stat.mtime.toUTCString(), 'Cache-Control': 'no-cache' });
     fs.createReadStream(file).pipe(res);
   });
 }).listen(port, () => console.log(`http://localhost:${port}`));
