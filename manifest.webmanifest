@@ -1,0 +1,15 @@
+{
+  "name": "Yakson",
+  "short_name": "Yakson",
+  "description": "Reads Korean pill bags on your own device and checks them against the official drug-safety tables.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e6ebe6",
+  "theme_color": "#0a6847",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

@@ -13,8 +13,11 @@ const toNumber = (s) => {
 /**
  * @param {string} text one line (or the row of a table) from a bag
  * @returns {{perDose?:number, unit?:string, timesPerDay?:number, days?:number, slots:string[],
- *            meal?:'before'|'after'|'between'|'with', mealMinutes?:number, asNeeded:boolean, perDay?:number}}
+ *            meal?:'before'|'after'|'between'|'with', mealMinutes?:number, asNeeded:boolean, perDay?:number,
+ *            notDaily?:{times:number, every:'week'|'month'|'other_day'}}}
  *   `slots` holds only the times of day that are printed; complete() fills in the usual ones.
+ *   `notDaily` marks medicines that are not taken every day ("주 1회"). Reading a weekly tablet as a daily
+ *   one is among the most dangerous dosing mistakes there are, so such a line never yields a daily count.
  */
 export function parseDosing(text) {
   const s = String(text || '').normalize('NFKC').replace(/\s+/g, ' ').replace(/캡[슬술습을]/g, '캡슐'); // the recogniser's usual slip
@@ -35,15 +38,20 @@ export function parseDosing(text) {
     if (best) { out.perDose = toNumber(best[2]); out.unit = best[3]; }
   }
 
-  m = s.match(/(?:1\s*일|하루|매일)\s*(?:에\s*)?(\d+)\s*(?:회|번)/) || s.match(/(?:^|[^\d])(\d+)\s*(?:회|번)\s*(?:복용|투여|씩|$|[,\s])/);
-  if (m && Number(m[1]) >= 1 && Number(m[1]) <= 8) out.timesPerDay = Number(m[1]);
+  const notDaily = parseNotDaily(s);
+  if (notDaily) out.notDaily = notDaily;
+  else {
+    m = s.match(/(?:1\s*일|하루|매일)\s*(?:에\s*)?(\d+|한|두|세|네)\s*(?:회|번|차례)/) || s.match(/(?:^|[^\d])(\d+)\s*(?:회|번)\s*(?:복용|투여|씩|$|[,\s]|\d+\s*일)/);
+    const times = m ? COUNT[m[1]] || Number(m[1]) : 0;
+    if (times >= 1 && times <= 8) out.timesPerDay = times;
+  }
 
   // "5일분", "총 30일", "7일간". Not "1일 3회" or the column heading "1일 횟수": there "1일" means "a day".
   m = s.match(/(\d+)\s*일\s*[분본븐]/) || s.match(/(\d+)\s*일\s*(?:간|치|동안)/) || s.match(/(?:^|[^\d.])(\d+)\s*일(?![가-힣])(?!\s*\d+\s*(?:회|번))(?!\s*(?:횟수|투여|복용))/);
-  if (m && Number(m[1]) >= 1 && Number(m[1]) <= 365) out.days = Number(m[1]);
+  if (m && Number(m[1]) >= (/[분본븐간치]|동안/.test(m[0]) ? 1 : 2) && Number(m[1]) <= 365) out.days = Number(m[1]);
 
   // Table layout: the three columns "amount per dose | times a day | days" arrive as bare numbers at the end of the row.
-  if (out.perDose === undefined && out.timesPerDay === undefined) {
+  if (out.perDose === undefined && out.timesPerDay === undefined && !notDaily) {
     const tokens = s.trim().split(' ');
     const tail = [];
     while (tokens.length && /^\d+(?:\.\d+)?$/.test(tokens[tokens.length - 1])) tail.unshift(Number(tokens.pop()));
@@ -54,7 +62,7 @@ export function parseDosing(text) {
   }
 
   if (/아침/.test(s)) out.slots.push('morning');
-  if (/점심|낮/.test(s)) out.slots.push('noon');
+  if (/점심|(?<![가-힣])낮(?![가-힣])|(?<![가-힣])낮에/.test(s)) out.slots.push('noon'); // not "혈압을 낮추는"
   if (/저녁/.test(s)) out.slots.push('evening');
   if (/취침|자기\s*전|잠자기|주무시기/.test(s)) out.slots.push('bedtime');
 
@@ -66,9 +74,21 @@ export function parseDosing(text) {
   }
   if (/필요\s*시|아플\s*때|증상\s*시|통증\s*시|열\s*날\s*때/.test(s)) out.asNeeded = true;
 
-  if (out.timesPerDay === undefined && out.slots.length && !out.asNeeded) out.timesPerDay = out.slots.length;
+  if (out.timesPerDay === undefined && out.slots.length && !out.asNeeded && !notDaily) out.timesPerDay = out.slots.length;
   if (out.perDose !== undefined && out.timesPerDay !== undefined) out.perDay = Math.round(out.perDose * out.timesPerDay * 1000) / 1000;
   return out;
+}
+
+const COUNT = { 한: 1, 두: 2, 세: 3, 네: 4 };
+
+/** "주 1회", "1주일에 한 번", "격일", "월 1회". */
+function parseNotDaily(s) {
+  let m = s.match(/(?<![가-힣\d])(?:매\s*주|1\s*주일?(?:에)?|일\s*주일(?:에)?|주)\s*(\d+|한|두|세)\s*(?:회|번)/);
+  if (m) return { times: COUNT[m[1]] || Number(m[1]), every: 'week' };
+  if (/격일|이틀에\s*(?:한|1)\s*(?:번|회)|2\s*일에\s*(?:한|1)\s*(?:번|회)/.test(s)) return { times: 1, every: 'other_day' };
+  m = s.match(/(?<![가-힣\d])(?:매\s*월|한\s*달에|1\s*개월에|월)\s*(\d+|한)\s*(?:회|번)/);
+  if (m) return { times: COUNT[m[1]] || Number(m[1]), every: 'month' };
+  return null;
 }
 
 export function defaultSlots(timesPerDay) {
@@ -79,7 +99,7 @@ export function defaultSlots(timesPerDay) {
   return [];
 }
 
-export const hasDosing = (d) => d.perDose !== undefined || d.timesPerDay !== undefined || d.days !== undefined || d.slots.length > 0 || d.meal !== undefined || d.asNeeded;
+export const hasDosing = (d) => d.perDose !== undefined || d.timesPerDay !== undefined || d.days !== undefined || d.slots.length > 0 || d.meal !== undefined || d.asNeeded || Boolean(d.notDaily);
 
 /**
  * Fill what a medicine's own row does not say from the instruction that applies to the whole bag, then
@@ -89,6 +109,7 @@ export const hasDosing = (d) => d.perDose !== undefined || d.timesPerDay !== und
  */
 export function complete(own, bagWide, ownColumns = false) {
   const out = { ...own, slots: [...own.slots] };
+  if (out.notDaily) { delete out.timesPerDay; delete out.perDay; return out; }
   if (bagWide) {
     for (const key of ownColumns ? ['meal', 'mealMinutes'] : ['timesPerDay', 'days', 'meal', 'mealMinutes']) if (out[key] === undefined && bagWide[key] !== undefined) out[key] = bagWide[key];
     if (!out.slots.length && bagWide.slots.length && out.timesPerDay === bagWide.slots.length) out.slots = [...bagWide.slots];
@@ -103,13 +124,15 @@ export function buildSchedule(meds) {
   const order = ['morning', 'noon', 'evening', 'bedtime'];
   const plan = Object.fromEntries(order.map((s) => [s, []]));
   const asNeeded = [];
+  const notDaily = [];
   const unknown = [];
   for (const med of meds) {
     const d = med.dosing;
     if (!d) { unknown.push(med); continue; }
+    if (d.notDaily) { notDaily.push(med); continue; }
     if (d.asNeeded) { asNeeded.push(med); continue; }
     if (!d.slots.length) { unknown.push(med); continue; }
     for (const slot of d.slots) plan[slot].push(med);
   }
-  return { order, plan, asNeeded, unknown };
+  return { order, plan, asNeeded, notDaily, unknown };
 }

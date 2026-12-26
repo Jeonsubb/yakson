@@ -83,13 +83,13 @@ function publicProduct(p) {
   const inBrackets = p.name.match(/\(([^()]*[가-힣][^()]*)\)/);
   return {
     id: p.id, name: p.name.replace(/\[[^\]]*\]/g, '').replace(/\(수출명[^)]*\)/g, ''), short: p.name.replace(/\([^()]*\)|\[[^\]]*\]/g, '').trim(), maker: p.maker,
-    codes, ingredientEn: names.length ? names.map((n) => n.en).filter(Boolean).join(' / ') : '', ingredientKo: inBrackets ? inBrackets[1] : '', classNo: codes.length && ingredients[codes[0]] ? ingredients[codes[0]][2] : '', checkable: codes.length > 0,
+    codes, ingredientEn: names.length ? names.map((n) => n.en).filter(Boolean).join(' / ') : '', ingredientKo: inBrackets ? inBrackets[1] : '', classNo: codes.length && ingredients[codes[0]] ? ingredients[codes[0]][2] : '', checkable: codes.length > 0, ended: p.ended,
   };
 }
 
 const publicMatch = (m) => ({
   status: m.status, reason: m.reason, probability: m.probability, evidence: m.evidence, lead: m.lead, confidence: m.confidence, read: m.read,
-  strengthRead: m.strengthRead, codes: m.codes, product: publicProduct(m.product),
+  strengthRead: m.strengthRead, strengthOther: m.strengthOther, codes: m.codes, product: publicProduct(m.product),
   alternatives: m.alternatives.slice(0, 4).map((a) => ({ product: publicProduct(a.product), evidence: a.evidence })),
 });
 

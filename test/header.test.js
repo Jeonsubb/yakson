@@ -31,3 +31,11 @@ test('bags of two people are told apart, one misread letter is not a second pers
   assert.equal(differentPeople({ age: 72 }, { age: 35 }), true);
   assert.equal(differentPeople({ patient: '김영자' }, {}), false);
 });
+
+test('a modern bag with a receipt beside the guide', () => {
+  const h = readHeader([
+    { text: '김가상님 약제비 계산서·영수증[별지 제 11호 서식]' }, { text: '1970년생/남/질병기호J20.9 다온약국 영수증번호 020080405-00023' },
+    { text: '조제일2020.02.07 조제약사 한조제 환자성명 명 김가상' }, { text: '조제 일자 2020.02.13 야간공휴' }, { text: '교부번호2020011000003 02-555-0138 ①+②+③ 102,900원' }, { text: '발행기관터울병원 약제비총액' },
+  ]);
+  assert.deepEqual(h, { patient: '김가상', pharmacy: '다온약국', dispensed: '2020-02-07', sex: 'm', phone: '02-555-0138', clinic: '터울병원', age: 50, ageFromYear: true });
+});

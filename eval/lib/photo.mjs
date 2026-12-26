@@ -35,7 +35,7 @@ function homography(from, to) {
   return [...h, 1];
 }
 
-export function photograph(bagCanvas, r, levelIndex) {
+export function photograph(bagCanvas, r, levelIndex, { zoom = 1 } = {}) {
   const L = LEVELS[levelIndex];
   const bw = bagCanvas.width; const bh = bagCanvas.height;
   const src = bagCanvas.getContext('2d').getImageData(0, 0, bw, bh).data;
@@ -85,7 +85,7 @@ export function photograph(bagCanvas, r, levelIndex) {
     }
   }
   // shrink to the photo size, then blur and add sensor noise
-  const scale = L.side / Math.max(W, H);
+  const scale = (L.side * zoom) / Math.max(W, H);
   const dw = Math.round(W * scale); const dh = Math.round(H * scale);
   let img = shrink(out, W, H, dw, dh);
   const sigma = r.range(L.blur[0], L.blur[1]);

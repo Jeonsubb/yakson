@@ -1,5 +1,6 @@
-// Draws one bag from its description. Four layouts modelled on what Korean pharmacies print:
-// a guide table, a numbered list, a narrow receipt and the front of an envelope.
+// Draws one bag from its description. Six layouts modelled on what Korean pharmacies print: a guide table, a
+// numbered list, a narrow receipt, the front of an envelope, a guide with a receipt beside it, and cards in
+// two columns. The last two follow real bags pictured in the press and in vendors' catalogues.
 
 import { createCanvas } from '@napi-rs/canvas';
 
@@ -195,8 +196,111 @@ function drawFront(bag, patient, style, note) {
   return canvas;
 }
 
+/** The receipt panel many bags carry beside the guide, with an optional item list. */
+function receiptPanel(ctx, style, bag, patient, x, y, w, h, { items = false } = {}) {
+  const t = pen(ctx, style);
+  ctx.fillStyle = style.accent; ctx.fillRect(x, y, w, h);
+  t('약제비 계산서 · 영수증', x + w / 2, y + 40, { size: 25, bold: true, color: '#ffffff', align: 'center' });
+  const rows = [['영수증번호', bag.date.replace(/-/g, '') + '-' + bag.serial.slice(-5)], ['환자성명', patient.name], ['조제일자', bag.date], ['약제비총액', bag.fee.toLocaleString('en-US')], ['본인부담금 ①', Math.round(bag.fee * 0.3).toLocaleString('en-US')], ['보험자부담금 ②', Math.round(bag.fee * 0.7).toLocaleString('en-US')], ['비급여(전액본인) ③', '0'], ['총수납금액 ①+③', Math.round(bag.fee * 0.3).toLocaleString('en-US')], ['사업자등록번호', '123-45-67890'], ['상 호', bag.pharmacy], ['성 명', bag.pharmacist], ['발 행 일', bag.date]];
+  ctx.fillStyle = style.paper; ctx.fillRect(x + 10, y + 58, w - 20, rows.length * 36 + 6);
+  rows.forEach(([k, v], i) => {
+    t(k, x + 20, y + 84 + i * 36, { size: 20 }); t(v, x + w - 20, y + 84 + i * 36, { size: 21, align: 'right' });
+    line(ctx, x + 10, y + 94 + i * 36, x + w - 10, y + 94 + i * 36, style.rule, 1);
+  });
+  const below = y + 58 + rows.length * 36 + 20;
+  ctx.fillStyle = style.paper; ctx.fillRect(x + 10, below, w - 20, y + h - below - 12);
+  if (items) {
+    t('투약량', x + w - 128, below + 30, { size: 16, align: 'center' }); t('횟수', x + w - 76, below + 30, { size: 16, align: 'center' }); t('일수', x + w - 34, below + 30, { size: 16, align: 'center' });
+    bag.meds.forEach((m, i) => {
+      const yy = below + 64 + i * 32;
+      ctx.font = `20px ${style.font}`;
+      let name = m.printed.replace(/\(.*$/, ''); while (ctx.measureText(name).width > w - 190) name = name.slice(0, -1);
+      t(name, x + 20, yy, { size: 20 });
+      t(fmt(m.perDose), x + w - 128, yy, { size: 20, align: 'center' }); t(fmt(m.timesPerDay), x + w - 76, yy, { size: 20, align: 'center' }); t(fmt(m.days), x + w - 34, yy, { size: 20, align: 'center' });
+    });
+  } else {
+    // the blank form for bags filled in by hand; it says nothing about these medicines
+    t('1일 ______ 회   총 ______ 일분', x + 26, below + 44, { size: 23 });
+    t('① 아침   ② 점심', x + 26, below + 96, { size: 27 }); t('③ 저녁   ④ 취침 전', x + 26, below + 142, { size: 27 });
+    t('□ 식후 30분  □ 식전 30분  □ 공복', x + 26, below + 190, { size: 18 }); t('□ 식후 즉시  □ 식사 직전', x + 26, below + 220, { size: 18 });
+  }
+}
+
+/** A guide beside a receipt: name with class and ingredient in small type below it, amounts centred in tall rows. */
+function drawModern(bag, patient, style, note) {
+  const W = 1500; const rowH = 104; const top = 250;
+  const H = Math.max(top + 40 + bag.meds.length * rowH + 170, 860);
+  const canvas = createCanvas(W, H);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = style.paper; ctx.fillRect(0, 0, W, H);
+  const t = pen(ctx, style);
+  t(bag.pharmacy, 700, 100, { size: 56, bold: true }); t(bag.phone, 1040, 150, { size: 24, align: 'right' });
+  t(`${patient.name}님`, 40, 76, { size: 36, bold: true });
+  t(`${Number(bag.date.slice(0, 4)) - patient.age}년생 / ${patient.sex} / 질병기호 J20.9`, 40, 116, { size: 21 });
+  t(`조제일 ${bag.date.replace(/-/g, '.')}  조제약사 ${bag.pharmacist}`, 40, 156, { size: 21 }); t(`발행기관 ${bag.clinic}`, 40, 188, { size: 21 });
+  ctx.fillStyle = style.band; ctx.fillRect(40, top - 34, 1010, 40);
+  t('약품명/성분', 170, top - 7, { size: 20 }); t('복약안내', 580, top - 7, { size: 20, align: 'center' });
+  const cols = [868, 944, 1006];
+  ['투약량', '횟수', '일수'].forEach((h, i) => t(h, cols[i], top - 7, { size: 19, align: 'center' }));
+  bag.meds.forEach((m, i) => {
+    const y = top + 6 + i * rowH;
+    ctx.fillStyle = '#d9c9b8'; ctx.beginPath(); ctx.ellipse(96, y + rowH / 2, 38, 20, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.font = `27px ${style.bold}`;
+    let name = m.printed.replace(/\(.*$/, ''); const full = name;
+    while (ctx.measureText(name + '…').width > 300) name = name.slice(0, -1);
+    t(name === full ? name : name + '…', 150, y + 34, { size: 27, bold: true });
+    const inner = (m.name.match(/\(([^()]*[가-힣][^()]*)\)/) || [])[1];
+    const label = (m.guide.match(/^\[[^\]]+\]/) || [''])[0];
+    if (label) t(label, 150, y + 60, { size: 19, color: style.accent });
+    if (inner) t(inner.slice(0, 18) + (m.name.match(/\d+(\.\d+)?(?=밀리그|mg)/) ? ' ' + m.name.match(/\d+(\.\d+)?(?=밀리그|mg)/)[0] + 'mg' : ''), 150, y + (label ? 84 : 60), { size: 18 });
+    ctx.font = `20px ${style.font}`;
+    wrap(ctx, m.guide.replace(/^\[[^\]]+\]\s*/, ''), 330).slice(0, 3).forEach((s, k) => t(s, 480, y + 38 + k * 25, { size: 20 }));
+    [fmt(m.perDose), fmt(m.timesPerDay), fmt(m.days)].forEach((s, k) => t(s, cols[k], y + rowH / 2 + 8, { size: 24, align: 'center' }));
+    line(ctx, 40, y + rowH - 2, 1050, y + rowH - 2, style.rule, 1.2);
+  });
+  const y = top + 30 + bag.meds.length * rowH;
+  if (bag.trap) t(`※ ${bag.trap}`, 40, y + 20, { size: 20 });
+  t(bag.street, 40, y + 60, { size: 20 });
+  if (note) t('시연용 가상 약봉투 · fictional sample', 40, y + 96, { size: 18, color: style.faint });
+  receiptPanel(ctx, style, bag, patient, 1090, 24, 386, H - 48);
+  return canvas;
+}
+
+/** Cards in two columns with the names as headings; the amounts are only in the item list on the receipt. */
+function drawCards(bag, patient, style, note) {
+  const W = 1560; const cardW = 560; const cardH = 206; const left = 410;
+  const lines = Math.max(3, Math.ceil(bag.meds.length / 2));
+  const H = 240 + lines * (cardH + 14) + 60;
+  const canvas = createCanvas(W, H);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = style.paper; ctx.fillRect(0, 0, W, H);
+  const t = pen(ctx, style);
+  receiptPanel(ctx, style, bag, patient, 20, 20, 360, H - 40, { items: true });
+  t('조제약 & 복약안내', left + 60, 84, { size: 44, bold: true }); t(bag.pharmacy, W - 40, 84, { size: 42, bold: true, color: style.accent, align: 'right' });
+  t(`환자정보 : ${patient.name} (${patient.sex}/만 ${patient.age}세)`, left, 146, { size: 28, bold: true }); t(`조제일자 : ${bag.date}`, W - 40, 146, { size: 23, align: 'right' });
+  t(`발행기관 : ${bag.clinic}`, left, 186, { size: 22 }); t(`☎ ${bag.phone}`, W - 40, 186, { size: 22, align: 'right' });
+  bag.meds.forEach((m, i) => {
+    const x = left + (i % 2) * (cardW + 16); const y = 212 + Math.floor(i / 2) * (cardH + 14);
+    ctx.strokeStyle = style.accent; ctx.lineWidth = 2; ctx.strokeRect(x, y, cardW, cardH);
+    ctx.fillStyle = style.band; ctx.fillRect(x + 1, y + 1, cardW - 2, 40);
+    const label = (m.guide.match(/^\[([^\]]+)\]/) || [])[1];
+    ctx.font = `24px ${style.bold}`;
+    let name = m.printed.replace(/\(.*$/, ''); const room = cardW - (label ? 190 : 30);
+    while (ctx.measureText(name).width > room) name = name.slice(0, -1);
+    t(name, x + 10, y + 30, { size: 24, bold: true });
+    if (label) t(`(${label})`, x + cardW - 10, y + 29, { size: 19, align: 'right' });
+    ctx.fillStyle = '#b9c9d6'; ctx.fillRect(x + 8, y + 52, 170, 96);
+    ctx.fillStyle = '#f3f3ef'; for (const dx of [60, 125]) { ctx.beginPath(); ctx.ellipse(x + 8 + dx, y + 100, 20, 13, 0, 0, Math.PI * 2); ctx.fill(); }
+    ctx.font = `20px ${style.font}`;
+    t('흰색 정제 (실온보관)', x + 196, y + 74, { size: 19 });
+    wrap(ctx, '- ' + m.guide.replace(/^\[[^\]]+\]\s*/, ''), cardW - 214).slice(0, 4).forEach((s, k) => t(s, x + 196, y + 102 + k * 26, { size: 20 }));
+  });
+  if (note) t('시연용 가상 약봉투 · fictional sample', W - 40, H - 22, { size: 18, color: style.faint, align: 'right' });
+  return canvas;
+}
+
 export function drawBag(bag, patient, style, { note = false } = {}) {
-  const fn = { table: drawTable, list: drawList, receipt: drawReceipt, front: drawFront }[bag.template];
+  const fn = { table: drawTable, list: drawList, receipt: drawReceipt, front: drawFront, modern: drawModern, cards: drawCards }[bag.template];
   return fn(bag, patient, style, note);
 }
 

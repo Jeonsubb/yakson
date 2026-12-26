@@ -20,6 +20,7 @@ export const DEFAULTS = {
   perLetter: 0.15,      // nats in favour of a name for every letter it explains; settles ties for the longer name
   margin: 2,            // nats the best name must lead any name with another active ingredient by
   minConfidence: 0.75,  // recogniser confidence over the name, below which nothing is accepted unasked
+  minEvidence: -12,     // nats below which the pixels rather say something else, whatever the other signs are
   noStrength: 1.5,      // nats charged for assuming that the strength was not printed
 };
 
@@ -101,7 +102,7 @@ export class Registry {
       const printed = p[0].replace(/\([^()]*\)|\[[^\]]*\]/g, '').replace(/\s+/g, '');
       return {
         id, name: p[0], maker: this.makers[p[1]] || '', kind: p[2],
-        codes, group: [...new Set(codes.map(ingredientGroup))].sort().join('+'), atc: p[4] || '',
+        codes, group: [...new Set(codes.map(ingredientGroup))].sort().join('+'), atc: p[4] || '', ended: p[6] || null,
         canon, printed, family: withoutStrength(printed), key: toJamo(canon), strengths: strengthTokens(canon), clinicOnly: isClinicInjection(p, codes), grams: 0, forms: null,
       };
     });
@@ -243,10 +244,18 @@ export class Registry {
     const edits = (p) => substringDistance(p.key, printedHere.key, printedHere.starts, printedHere.ends, 2, printedHere.breaks).distance;
     const own = edits(best.product);
     const contradicted = own > 0 && contenders.some((c) => !sameIngredient(c.product) && edits(c.product) < own);
+    // "…정60mg" where the register only knows 30 mg: the medicine is right, the amount per tablet is not known.
+    let strengthOther = null;
+    if (!strengthRead) {
+      let rest = '';
+      for (let i = end; i < row.chars.length && row.chars[i].item === row.chars[end - 1].item && !row.chars[i].masked; i++) rest += row.chars[i].ch;
+      const s = rest.match(/^\s*(\d+(?:[.,]\d+)?(?:\/\d+(?:[.,]\d+)?)*)\s*(mg|㎎|밀리그[램람]|mcg|μg|㎍|마이크로그[램람]|ml|㎖|밀리리터|g|그[램람]|%)/i);
+      if (s && !tied.some((x) => x.product.strengths.some((have) => have.replace(/[a-z%]+$/, '') === canonical(s[1])))) strengthOther = s[0].trim();
+    }
     const confidence = used.reduce((s, c) => s + c.conf, 0) / used.length;
     return {
       product: best.product, evidence: best.evidence, lead, letters: best.letters, cut: best.cut, similarity: best.similarity, confidence,
-      codes, strengthRead, contradicted, alternatives, start, end, items: [...new Set(used.map((c) => c.item))], read: used.map((c) => c.ch).join(''),
+      codes, strengthRead, strengthOther, contradicted, alternatives, start, end, items: [...new Set(used.map((c) => c.item))], read: used.map((c) => c.ch).join(''),
     };
   }
 
@@ -256,7 +265,7 @@ export class Registry {
     m.probability = probability(model, featureVector(m));
     if (m.probability >= model.acceptAt) {
       if (m.lead < this.opt.margin || m.contradicted) return ['ask', 'another_ingredient_is_close'];
-      if (m.confidence < this.opt.minConfidence) return ['ask', 'line_hard_to_read'];
+      if (m.confidence < this.opt.minConfidence || m.evidence < this.opt.minEvidence) return ['ask', 'line_hard_to_read'];
       return ['accepted', 'clear_match'];
     }
     if (m.probability >= model.askAt) return ['ask', 'not_sure'];

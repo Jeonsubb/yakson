@@ -45,7 +45,7 @@ const ORAL_FORM = /(서방정|장용정|구강붕해정|츄어블정|이알정|�
 /** Products that can plausibly be on a pill bag: taken by mouth, with a known ingredient code. */
 export function buildPools(registry, ingredients, dur) {
   const oral = registry.products.filter((p) => {
-    if (!p.codes.length) return false;
+    if (!p.codes.length || p.ended) return false;
     if (!p.codes.every((c) => ingredients[c] && ingredients[c][3] === '내복')) return false;
     const head = p.name.replace(/\(.*$/, '');
     return ORAL_FORM.test(head) && head.length >= 4 && head.length <= 28;
@@ -99,8 +99,11 @@ function guideFor(r, pools, product) {
 
 const SLOT_WORDS = { 1: ['아침', '저녁', '취침 전'], 2: ['아침, 저녁'], 3: ['아침, 점심, 저녁'] };
 
+export const LAYOUTS = ['table', 'table', 'table', 'list', 'list', 'receipt', 'front'];
+export const ALL_LAYOUTS = ['table', 'table', 'modern', 'modern', 'cards', 'list', 'list', 'receipt', 'front'];
+
 function makeBag(r, pools, products, forced = {}) {
-  const template = forced.template || r.pick(['table', 'table', 'table', 'list', 'list', 'receipt', 'front']);
+  const template = forced.template || r.pick(pools.layouts || LAYOUTS);
   const days = forced.days || r.pick([3, 3, 5, 7, 7, 14, 28, 30, 30, 60]);
   const bagTimes = r.pick([1, 2, 2, 3, 3]);
   const meal = r.pick(['식후 30분', '식후 30분', '식후 즉시', '식전 30분', '식후']);

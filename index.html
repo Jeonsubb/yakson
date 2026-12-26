@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- The page may talk to the place it was loaded from and to nothing else. sw.js puts the same rule on every file, workers included. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Yakson: every pill bag on one table</title>
+<meta name="description" content="Photograph Korean pill bags. Yakson reads them on your own device and checks the medicines against each other with Korea's official drug-safety tables.">
+<meta name="theme-color" content="#0a6847">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="masthead">
+  <p class="brand"><span lang="ko">약손</span> Yakson</p>
+  <button type="button" id="langswitch" class="quiet"></button>
+</header>
+<main>
+  <div class="opening">
+    <section id="intro"></section>
+    <section id="person" class="form" aria-live="off"></section>
+  </div>
+  <div id="status" role="status"></div>
+  <div class="table">
+    <section id="bags" aria-label="Bags"></section>
+    <section id="check" aria-live="polite"></section>
+  </div>
+  <section id="plan"></section>
+  <section id="sheet"></section>
+  <section id="about"></section>
+</main>
+<a id="jump" href="#check" hidden></a>
+<noscript><p class="noscript">Yakson runs entirely in your browser and needs JavaScript.</p></noscript>
+<script type="module" src="src/ui/app.js"></script>
+</body>
+</html>

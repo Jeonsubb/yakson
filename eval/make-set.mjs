@@ -9,7 +9,7 @@ import path from 'node:path';
 import { GlobalFonts } from '@napi-rs/canvas';
 import { Registry } from '../src/core/matcher.js';
 import { rng } from './lib/rng.mjs';
-import { buildPools, splitPool, makeCase } from './lib/cases.mjs';
+import { buildPools, splitPool, makeCase, LAYOUTS, ALL_LAYOUTS } from './lib/cases.mjs';
 import { drawBag, makeStyle } from './lib/draw.mjs';
 import { photograph, LEVELS } from './lib/photo.mjs';
 
@@ -36,6 +36,7 @@ const registry = new Registry(JSON.parse(fs.readFileSync(path.join(root, 'data/r
 const ingredients = JSON.parse(fs.readFileSync(path.join(root, 'data/ingredients.json'), 'utf8'));
 const dur = JSON.parse(fs.readFileSync(path.join(root, 'data/dur.json'), 'utf8'));
 const pools = splitPool(buildPools(registry, ingredients, dur), split);
+pools.layouts = args.layouts === 'all' ? ALL_LAYOUTS : args.layouts ? String(args.layouts).split(',') : LAYOUTS;
 
 fs.mkdirSync(outDir, { recursive: true });
 const r = rng(seed);
@@ -47,7 +48,7 @@ for (let i = 0; i < count; i++) {
     const style = makeStyle(r, fonts);
     const level = r.pick([0, 1, 1, 2, 2, 2, 3, 3]);
     const canvas = drawBag(bag, c.patient, style, { note });
-    const photo = photograph(canvas, r, level);
+    const photo = photograph(canvas, r, level, { zoom: ['modern', 'cards'].includes(bag.template) ? canvas.width / 1240 : 1 });
     bag.file = `${c.id}-${b}.jpg`;
     bag.level = level; bag.levelName = LEVELS[level].name; bag.font = fonts.find((f) => f.regular === style.font).file;
     bag.size = [photo.width, photo.height];
@@ -56,6 +57,6 @@ for (let i = 0; i < count; i++) {
   cases.push(c);
   if ((i + 1) % 20 === 0) console.log(`${i + 1}/${count} cases, ${((Date.now() - started) / 1000).toFixed(0)}s`);
 }
-fs.writeFileSync(path.join(outDir, 'truth.json'), JSON.stringify({ split, seed, pool: pools.oral.length, cases }, null, 1));
+fs.writeFileSync(path.join(outDir, 'truth.json'), JSON.stringify({ split, seed, layouts: [...new Set(pools.layouts)], pool: pools.oral.length, cases }, null, 1));
 const bags = cases.flatMap((c) => c.bags);
 console.log(`${cases.length} cases, ${bags.length} bags, ${bags.reduce((s, b) => s + b.meds.length, 0)} medicines -> ${outDir}`);

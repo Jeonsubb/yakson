@@ -160,8 +160,9 @@ for (const r of std.rows) {
   const seq = r[C['품목기준코드']];
   if (!seq) continue;
   let it = items.get(seq);
-  if (!it) { it = { name: r[C['한글상품명']].trim(), maker: r[C['업체명']].trim(), kind: r[C['전문일반구분']], edi: new Set(), codes: new Set(), atc: '', live: false }; items.set(seq, it); }
-  if (!r[C['취소일자']]) it.live = true;
+  if (!it) { it = { name: r[C['한글상품명']].trim(), maker: r[C['업체명']].trim(), kind: r[C['전문일반구분']], edi: new Set(), codes: new Set(), atc: '', live: false, ended: '' }; items.set(seq, it); }
+  const ended = r[C['취소일자']];
+  if (!ended) it.live = true; else if (ended > it.ended) it.ended = ended;
   const edi = r[C['제품코드(개정후)']]; if (edi) it.edi.add(pad9(edi));
   const code = r[C['일반명코드(성분명코드)']]; if (code) it.codes.add(code);
   if (!it.atc && r[C['국제표준코드(ATC코드)']]) it.atc = r[C['국제표준코드(ATC코드)']];
@@ -270,7 +271,28 @@ for (const p of registry) {
   mergedDuplicates++;
 }
 for (let i = registry.length - 1; i >= 0; i--) if (registry[i].dead) registry.splice(i, 1);
-report.counts.registry = { ingredientCodeInferredFromIdenticalLabel: inferred, ingredientCodeInferredFromAtcStrengthForm: inferredByAtc, sameNameMerged: mergedDuplicates, products: registry.length, withIngredientCode: registry.filter((p) => p[3].length).length, addedFromDurTablesOnly: addedFromDur, dropped, codeFilledFromDurTables: codeFromDurOnly, masterAndDurDisagree: codeDisagree };
+
+// Leftovers can outlive their registration: ranitidine tablets, for one, were withdrawn in 2019 and still sit
+// in drawers. Products whose code ended in 2018 or later are kept, marked with that date.
+const bare = (name) => name.replace(/\([^()]*\)|\[[^\]]*\]/g, '').replace(/\s+/g, '');
+const liveNames = new Set(registry.map((p) => bare(p[0])));
+const endedByName = new Map();
+let endedInferred = 0;
+for (const it of items.values()) {
+  if (it.live || !/^(전문|일반)의약품$/.test(it.kind) || !/^20(1[89]|2\d)-\d\d-\d\d$/.test(it.ended)) continue;
+  if (/수출용|수출명만/.test(it.name) || /(주사액|주사|주)(\d.*)?$/.test(bare(it.name)) || liveNames.has(bare(it.name))) continue;
+  const codes = new Set(it.codes);
+  for (const edi of it.edi) { const d = productFromDur.get(edi); if (d && d.code) codes.add(d.code); }
+  if (!codes.size) { const sig = ingredientSignature(it.name); const set = sig && signatureCodes.get(sig); if (set && set.size === 1) { codes.add([...set][0]); endedInferred++; } }
+  const entry = [it.name, makers.id(it.maker), /전문/.test(it.kind) ? 0 : 1, [...codes].map((c) => (typeof c === 'number' ? c : codeTable.id(c))), it.atc || '', 0, it.ended];
+  const first = endedByName.get(bare(it.name));
+  if (!first) { endedByName.set(bare(it.name), entry); continue; }
+  for (const c of entry[3]) if (!first[3].includes(c)) first[3].push(c);
+  if (entry[6] > first[6]) first[6] = entry[6];
+}
+const current = registry.length;
+registry.push(...endedByName.values());
+report.counts.registry = { ingredientCodeInferredFromIdenticalLabel: inferred, ingredientCodeInferredFromAtcStrengthForm: inferredByAtc, sameNameMerged: mergedDuplicates, products: current, withIngredientCode: registry.slice(0, current).filter((p) => p[3].length).length, endedSince2018: registry.length - current, endedWithIngredientCode: registry.slice(current).filter((p) => p[3].length).length, endedCodeInferredFromIdenticalLabel: endedInferred, addedFromDurTablesOnly: addedFromDur, dropped, codeFilledFromDurTables: codeFromDurOnly, masterAndDurDisagree: codeDisagree };
 
 // ---------------------------------------------------------------- write
 const ingredientOut = {};

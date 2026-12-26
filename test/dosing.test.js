@@ -79,3 +79,24 @@ test('schedule separates as-needed and unknown', () => {
   assert.equal(s.asNeeded.length, 1);
   assert.equal(s.unknown.length, 1);
 });
+
+test('medicines that are not taken every day never get a daily count', () => {
+  for (const [text, want] of [
+    ['※주1회 부착 (총량12)', { times: 1, every: 'week' }], ['1회 1정 주 1회 4주분', { times: 1, every: 'week' }], ['매주 1회 같은 요일에 복용', { times: 1, every: 'week' }],
+    ['1주일에 한 번 복용하세요', { times: 1, every: 'week' }], ['일주일에 두 번', { times: 2, every: 'week' }], ['격일로 복용', { times: 1, every: 'other_day' }], ['월 1회', { times: 1, every: 'month' }],
+  ]) {
+    const d = complete(parseDosing(text), parseDosing('1일 3회 아침, 점심, 저녁 식후 30분'));
+    assert.deepEqual(d.notDaily, want, text);
+    assert.equal(d.timesPerDay, undefined, text);
+    assert.equal(d.perDay, undefined, text);
+    assert.equal(buildSchedule([{ dosing: d }]).notDaily.length, 1, text);
+  }
+  assert.equal(parseDosing('1일 1회 7일간').notDaily, undefined);
+  assert.equal(parseDosing('소주 1회').notDaily, undefined);
+});
+
+test('counts written as words, and "lowering" is not "noon"', () => {
+  assert.equal(parseDosing('하루 세 번 식후 30분').timesPerDay, 3);
+  assert.deepEqual(parseDosing('혈압을 낮추는 약입니다').slots, []);
+  assert.deepEqual(parseDosing('낮에 1정').slots, ['noon']);
+});
