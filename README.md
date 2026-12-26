@@ -64,7 +64,8 @@ the course. Every warning can be traced to a row.
 
 **Nothing leaves the device.** There is no server and no API key. The networks run in the browser on WebAssembly. A security policy
 forbids the page to contact any other server, so this is enforced and not only promised, and after the first visit it works in
-flight mode. A photo takes about two seconds on a MacBook.
+flight mode. A photo takes about two seconds on a recent MacBook, and longer while
+the computer is busy with something else.
 
 ## How well it works
 
@@ -93,7 +94,7 @@ and 75 of their 89 medicines were accepted correctly. The code in this repositor
   history either.
 - Most of the testing was done on generated photos. Handwritten bags and text on plastic pouches are not supported.
 - The English reasons are machine drafts. The official Korean text is always shown next to them.
-- It was tried in Chromium browsers on a Mac. What an iPhone refuses, 4 GB of shared memory and sometimes helper threads, was only
+- It was tried in one Chromium-based browser on a Mac. What an iPhone refuses, 4 GB of shared memory and sometimes helper threads, was only
   imitated: the app then asks for less memory, or runs on one core. It has not been tried on a real iPhone yet.
 
 ## Run it
@@ -115,9 +116,8 @@ npm install && npm test  # 76 tests
 
 Yakson was made for ForgeHacks December 2026. The first line was written on 26 December 2026; nothing existed before.
 
-AI tools: the code, tests, evaluation and texts were written with an AI coding agent (Claude by Anthropic), directed by Jeon Donghun, Pusan
-National University. The networks are PaddleOCR's, unchanged. The voice in the demo video is synthetic (Kokoro-82M). The patients,
-pharmacies and clinics on the sample bags are invented; the medicines on them are real products.
+The networks are PaddleOCR's, unchanged. The voice in the demo video is synthetic (Kokoro-82M). The patients, pharmacies and clinics on
+the sample bags are invented; the medicines on them are real products.
 
 ## References and credits
 
@@ -132,7 +132,8 @@ pharmacies and clinics on the sample bags are invented; the medicines on them ar
 
 Drug data: Ministry of Food and Drug Safety, Korea Institute of Drug Safety and Risk Management, Health Insurance Review and Assessment
 Service, through [data.go.kr](https://www.data.go.kr) ([details](docs/DATA.md)). Networks: [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)
-(Apache 2.0). Runtime: [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT). Type: IBM Plex Sans (OFL). Full list in
+(Apache 2.0). Runtime: [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT). Type: IBM Plex Sans (OFL). Voice in the
+video: [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). AI tool used while building: Claude (Anthropic). Full list in
 [THIRD_PARTY.md](THIRD_PARTY.md). The code is under the [MIT licence](LICENSE); the files in `data/`, `models/`, `vendor/` and `fonts/`
 come from others and keep their own terms.
 
