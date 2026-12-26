@@ -8,7 +8,7 @@ import { Registry } from './core/matcher.js';
 import { DurEngine } from './core/dur.js';
 import { readBag } from './core/bag.js';
 import { readHeader } from './core/header.js';
-import { ingredientParts, joinParts } from './core/ingredients.js';
+import { allIngredients, joinParts } from './core/ingredients.js';
 
 const base = new URL('..', import.meta.url);
 const FILES = [
@@ -70,7 +70,13 @@ async function load() {
   post({ type: 'progress', stage: 'ready', threads: ort.env.wasm.numThreads, products: registry.products.length });
 }
 
-const partsOf = (code) => ingredientParts(engine.ingredientName(code).en);
+const partsCache = new Map();
+/** The English ingredient names behind one code. */
+function partsOf(code) {
+  let parts = partsCache.get(code);
+  if (!parts) partsCache.set(code, (parts = allIngredients(ingredients[code], (engine.dur.dose[code] || []).map(([ko]) => limitNames[ko]).filter(Boolean))));
+  return parts;
+}
 
 // Ingredients of the daily-limit table that are only sold in combinations.
 const COMBINED_ONLY = { 에제티미브: 'ezetimibe', 리나글립틴: 'linagliptin', 글리벤클라미드: 'glibenclamide', 로베글리타존황산염: 'lobeglitazone', 엔타카폰: 'entacapone', 카페인무수물: 'caffeine', 삭사글립틴: 'saxagliptin', 레보도파: 'levodopa', 히드로클로로티아지드: 'hydrochlorothiazide', 옥시코돈염산염: 'oxycodone', 알로글립틴: 'alogliptin', 트리플루리딘: 'trifluridine', 파마브롬: 'pamabrom' };
@@ -80,7 +86,7 @@ function englishLimitNames() {
   const out = { ...COMBINED_ONLY };
   for (const [code, list] of Object.entries(engine.dur.dose)) {
     if (list.length !== 1 || out[list[0][0]]) continue;
-    const parts = partsOf(code);
+    const parts = allIngredients(ingredients[code]);
     if (parts.length === 1) out[list[0][0]] = parts[0];
   }
   return out;
@@ -107,7 +113,7 @@ function publicProduct(p) {
   const inBrackets = p.name.match(/\(([^()]*[가-힣][^()]*)\)/);
   return {
     id: p.id, ...plainNames(p.name), maker: p.maker,
-    codes, ingredientEn: names.slice(0, 2).join(' / '), ingredientKo: inBrackets ? inBrackets[1] : '', classNo: codes.length && ingredients[codes[0]] ? ingredients[codes[0]][2] : '', checkable: codes.length > 0, ended: p.ended,
+    codes, ingredientEn: names.slice(0, 2).join(' / ') || (inBrackets && limitNames[inBrackets[1]]) || '', ingredientKo: inBrackets ? inBrackets[1] : '', classNo: codes.length && ingredients[codes[0]] ? ingredients[codes[0]][2] : '', checkable: codes.length > 0, ended: p.ended,
   };
 }
 
@@ -154,8 +160,8 @@ function search({ query }) {
   const found = [];
   const seen = new Set();
   const add = (list) => { for (const p of list) if (!seen.has(p.id)) { seen.add(p.id); found.push(p); } };
-  for (const ko of names) add(registry.search(ko, ingredients, 6));
-  add(registry.search(query, ingredients, 12));
+  for (const ko of names) add(registry.search(ko, partsOf, 6));
+  add(registry.search(query, partsOf, 12));
   return found.slice(0, 12).map(publicProduct);
 }
 

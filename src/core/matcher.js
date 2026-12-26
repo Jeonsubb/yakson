@@ -318,20 +318,23 @@ export class Registry {
     return out.sort((a, b) => a.start - b.start);
   }
 
-  /** Free-text search for the manual "add a medicine" box. Works on Korean names and English ingredient names. */
-  search(query, ingredients, limit = 12) {
+  /**
+   * Free-text search for the manual "add a medicine" box. Works on Korean names and English ingredient names.
+   * @param {(code:string) => string[]} [englishOf]  the English ingredient names behind a code
+   */
+  search(query, englishOf, limit = 12) {
     const canon = canonical(query, { dropParens: false });
     if (canon.length < 2) return [];
     const key = toJamo(canon);
     const out = [];
     const latin = /^[a-z0-9. %/+-]+$/.test(String(query).trim().toLowerCase());
-    if (latin && ingredients) {
+    if (latin && englishOf) {
       const q = String(query).trim().toLowerCase();
       for (const p of this.products) {
         if (!p.codes.length) continue;
-        const names = p.codes.map((c) => (ingredients[c] ? (ingredients[c][0] || ingredients[c][1] || '').toLowerCase() : ''));
-        const hit = names.find((nm) => nm.startsWith(q) || nm.includes(' ' + q) || nm.includes('/' + q) || nm.includes(',' + q));
-        if (hit) out.push({ product: p, score: (hit.startsWith(q) ? 2 : 1) - (p.clinicOnly ? 0.5 : 0) - p.name.length / 1000 });
+        const names = p.codes.map((c) => englishOf(c).join(' + ').toLowerCase());
+        const hit = names.find((nm) => nm.startsWith(q) || nm.includes(' ' + q));
+        if (hit) out.push({ product: p, score: (hit.startsWith(q) ? 2 : 1) - (hit.includes(' + ') ? 0.3 : 0) - (p.clinicOnly ? 0.5 : 0) - p.name.length / 1000 });
       }
     } else {
       for (const p of this.products) {

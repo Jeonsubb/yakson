@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ingredientParts, joinParts } from '../src/core/ingredients.js';
+import { ingredientParts, allIngredients, joinParts } from '../src/core/ingredients.js';
 
 test('official ingredient entries become short names', () => {
   assert.deepEqual(ingredientParts('amlodipine besylate (as amlodipine)'), ['amlodipine']);
@@ -21,4 +21,14 @@ test('a metal is the ingredient, not a salt to drop', () => {
 test('a long list is cut', () => {
   assert.equal(joinParts(['a1', 'b1', 'c1']), 'a1 + b1 + c1');
   assert.equal(joinParts(['a1', 'b1', 'c1', 'd1', 'e1']), 'a1 + b1 + 3 more');
+});
+
+test('a combination shows every ingredient the tables know of', () => {
+  assert.deepEqual(allIngredients(['aspirin', 'clopidogrel bisulfate (as clopidogrel)']), ['aspirin', 'clopidogrel']);
+  // a cold syrup whose own row does not mention the acetaminophen that the daily-limit table lists for it
+  assert.deepEqual(allIngredients(['Guaifenesin', 'pentoxyverine citrate'], ['acetaminophen']), ['acetaminophen', 'guaifenesin', 'pentoxyverine']);
+  // the same substance written twice stays one
+  assert.deepEqual(allIngredients(['acetaminophen(encapsulated)', 'acetaminophen(encapsulated)'], ['acetaminophen']), ['acetaminophen']);
+  assert.deepEqual(allIngredients(['Diacerein', 'diacerhein']), ['diacerein']);
+  assert.deepEqual(allIngredients(['s-amlodipine besylate(as s-amlodipine 5mg)', 'S-amlodipine besylate (as S-amlodipine)']), ['s-amlodipine']);
 });

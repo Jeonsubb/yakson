@@ -207,6 +207,8 @@ h2 { font-size: 1.32rem; letter-spacing: -0.01em; margin-bottom: 6px; }
 .slot li { padding: 7px 12px; }
 .slot li + li { border-top: 1px solid var(--hair); }
 .slot li span { display: block; font-size: 0.81rem; color: var(--soft); }
+.slot li.askfirst { box-shadow: inset 3px 0 0 var(--stop); }
+.slot li.askfirst em { font-style: normal; font-size: 0.81rem; font-weight: 600; color: var(--stop); white-space: nowrap; }
 
 /* ---- the page for the pharmacist */
 .sheetbuttons { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 0; }
