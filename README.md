@@ -3,7 +3,7 @@
 **Photograph every pill bag in the house. Yakson reads them on your own device and checks the medicines against each other with
 Korea's official drug-safety tables.**
 
-[Open the app](https://jeonsubb.github.io/yakson/) · [How well does it read?](docs/EVALUATION.md) · [Data and licences](docs/DATA.md)
+[Open the app](https://jeonsubb.github.io/yakson/) · [Watch the video, 2:46](https://youtu.be/fv9o7XhrLo0) · [How well does it read?](docs/EVALUATION.md) · [Data and licences](docs/DATA.md)
 
 ![Three pill bags from three pharmacies, and the warning that simvastatin from one and itraconazole from another must not be taken together](docs/screen.jpg)
 
