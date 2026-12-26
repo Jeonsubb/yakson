@@ -1,0 +1,335 @@
+{
+ "note": "Latin-script names people type for medicines sold in Korea, pointing at the Korean registered name. Written by hand; every entry is checked against the registry by test/data.test.js.",
+ "names": {
+  "tylenol": [
+   "타이레놀"
+  ],
+  "paracetamol": [
+   "아세트아미노펜"
+  ],
+  "acetaminophen": [
+   "아세트아미노펜"
+  ],
+  "advil": [
+   "애드빌"
+  ],
+  "motrin": [
+   "이부프로펜"
+  ],
+  "nurofen": [
+   "이부프로펜"
+  ],
+  "aspirin": [
+   "아스피린"
+  ],
+  "aleve": [
+   "나프록센"
+  ],
+  "brufen": [
+   "부루펜"
+  ],
+  "geworin": [
+   "게보린"
+  ],
+  "penzal": [
+   "펜잘"
+  ],
+  "saridon": [
+   "사리돈"
+  ],
+  "easyn6": [
+   "이지엔6"
+  ],
+  "ez6": [
+   "이지엔6"
+  ],
+  "eve": [
+   "이브"
+  ],
+  "theraflu": [
+   "테라플루"
+  ],
+  "pancol": [
+   "판콜"
+  ],
+  "panpyrin": [
+   "판피린"
+  ],
+  "zyrtec": [
+   "지르텍"
+  ],
+  "claritin": [
+   "클라리틴"
+  ],
+  "allegra": [
+   "알레그라"
+  ],
+  "xyzal": [
+   "씨잘"
+  ],
+  "singulair": [
+   "싱귤레어"
+  ],
+  "ventolin": [
+   "벤토린"
+  ],
+  "symbicort": [
+   "심비코트"
+  ],
+  "zocor": [
+   "조코"
+  ],
+  "crestor": [
+   "크레스토"
+  ],
+  "ezetrol": [
+   "이지트롤"
+  ],
+  "vytorin": [
+   "바이토린"
+  ],
+  "norvasc": [
+   "노바스크"
+  ],
+  "cozaar": [
+   "코자"
+  ],
+  "diovan": [
+   "디오반"
+  ],
+  "micardis": [
+   "미카르디스"
+  ],
+  "twynsta": [
+   "트윈스타"
+  ],
+  "exforge": [
+   "엑스포지"
+  ],
+  "plavix": [
+   "플라빅스"
+  ],
+  "xarelto": [
+   "자렐토"
+  ],
+  "eliquis": [
+   "엘리퀴스"
+  ],
+  "pradaxa": [
+   "프라닥사"
+  ],
+  "brilinta": [
+   "브릴린타"
+  ],
+  "glucophage": [
+   "글루코파지"
+  ],
+  "januvia": [
+   "자누비아"
+  ],
+  "jardiance": [
+   "자디앙"
+  ],
+  "trajenta": [
+   "트라젠타"
+  ],
+  "amaryl": [
+   "아마릴"
+  ],
+  "diabex": [
+   "다이아벡스"
+  ],
+  "nexium": [
+   "넥시움"
+  ],
+  "losec": [
+   "로섹"
+  ],
+  "pariet": [
+   "파리에트"
+  ],
+  "gaviscon": [
+   "개비스콘"
+  ],
+  "buscopan": [
+   "부스코판"
+  ],
+  "dulcolax": [
+   "둘코락스"
+  ],
+  "celebrex": [
+   "쎄레브렉스"
+  ],
+  "ultracet": [
+   "울트라셋"
+  ],
+  "tramadol": [
+   "트라마돌"
+  ],
+  "mobic": [
+   "모빅"
+  ],
+  "voltaren": [
+   "디클로페낙"
+  ],
+  "loxonin": [
+   "록소닌"
+  ],
+  "lyrica": [
+   "리리카"
+  ],
+  "neurontin": [
+   "뉴론틴"
+  ],
+  "xanax": [
+   "자낙스"
+  ],
+  "valium": [
+   "디아제팜"
+  ],
+  "ativan": [
+   "아티반"
+  ],
+  "stilnox": [
+   "스틸녹스"
+  ],
+  "ambien": [
+   "스틸녹스"
+  ],
+  "halcion": [
+   "할시온"
+  ],
+  "zoloft": [
+   "졸로푸트"
+  ],
+  "lexapro": [
+   "렉사프로"
+  ],
+  "cymbalta": [
+   "심발타"
+  ],
+  "effexor": [
+   "이팩사"
+  ],
+  "wellbutrin": [
+   "웰부트린"
+  ],
+  "seroquel": [
+   "쎄로켈"
+  ],
+  "zyprexa": [
+   "자이프렉사"
+  ],
+  "abilify": [
+   "아빌리파이"
+  ],
+  "risperdal": [
+   "리스페달"
+  ],
+  "concerta": [
+   "콘서타"
+  ],
+  "aricept": [
+   "아리셉트"
+  ],
+  "sporanox": [
+   "스포라녹스"
+  ],
+  "diflucan": [
+   "디푸루칸"
+  ],
+  "lamisil": [
+   "라미실"
+  ],
+  "augmentin": [
+   "오구멘틴"
+  ],
+  "zithromax": [
+   "지스로맥스"
+  ],
+  "klacid": [
+   "클래리"
+  ],
+  "cravit": [
+   "크라비트"
+  ],
+  "ciprobay": [
+   "씨프로바이"
+  ],
+  "tamiflu": [
+   "타미플루"
+  ],
+  "valtrex": [
+   "발트렉스"
+  ],
+  "zovirax": [
+   "조비락스"
+  ],
+  "viagra": [
+   "비아그라"
+  ],
+  "cialis": [
+   "시알리스"
+  ],
+  "propecia": [
+   "프로페시아"
+  ],
+  "avodart": [
+   "아보다트"
+  ],
+  "harnal": [
+   "하루날"
+  ],
+  "synthroid": [
+   "씬지로이드"
+  ],
+  "synthyroid": [
+   "씬지로이드"
+  ],
+  "prednisolone": [
+   "프레드니솔론"
+  ],
+  "medrol": [
+   "메드롤"
+  ],
+  "yaz": [
+   "야즈"
+  ],
+  "yasmin": [
+   "야스민"
+  ],
+  "ella": [
+   "엘라원"
+  ],
+  "ellaone": [
+   "엘라원"
+  ],
+  "norlevo": [
+   "노레보"
+  ],
+  "fosamax": [
+   "포사맥스"
+  ],
+  "zofran": [
+   "조프란"
+  ],
+  "ursa": [
+   "우루사"
+  ],
+  "gliatamin": [
+   "글리아타민"
+  ],
+  "contac": [
+   "콘택"
+  ],
+  "rhinathiol": [
+   "리나치올"
+  ],
+  "mucopect": [
+   "뮤코펙트"
+  ],
+  "levotuss": [
+   "레보투스"
+  ]
+ }
+}

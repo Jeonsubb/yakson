@@ -10,92 +10,92 @@
   "similarity"
  ],
  "weights": [
-  4.8756,
-  2.1588,
-  2.2234,
-  3.5528,
-  0.3,
-  -2.5072,
-  2.8191
+  5.4167,
+  2.3662,
+  1.6736,
+  4.3849,
+  0.4231,
+  -2.1317,
+  3.1007
  ],
- "bias": -5.872,
- "acceptAt": 0.5236,
- "askAt": 0.0623,
+ "bias": -6.2997,
+ "acceptAt": 0.5154,
+ "askAt": 0.1444,
  "trainedOn": {
   "set": "set-dev",
   "seed": 1226,
-  "cases": 243,
-  "photos": 479,
-  "photosSentBack": 107,
-  "examples": 2372,
-  "positives": 1598,
+  "cases": 300,
+  "photos": 585,
+  "photosSentBack": 127,
+  "examples": 2928,
+  "positives": 1973,
   "targetWrongShare": 0.001,
   "outOfFold": {
-   "accepted": 1349,
+   "accepted": 1683,
    "acceptedWrong": 0,
-   "asked": 364,
-   "askedAboutARealMedicine": 243,
-   "realMedicinesDropped": 6,
+   "asked": 303,
+   "askedAboutARealMedicine": 280,
+   "realMedicinesDropped": 15,
    "reliability": [
     {
      "bin": "0-0.1",
-     "examples": 734,
-     "meanPredicted": 0.0348,
-     "observed": 0.0123
+     "examples": 912,
+     "meanPredicted": 0.0309,
+     "observed": 0.0121
     },
     {
      "bin": "0.1-0.2",
-     "examples": 35,
-     "meanPredicted": 0.1337,
-     "observed": 0.2857
+     "examples": 43,
+     "meanPredicted": 0.1318,
+     "observed": 0.186
     },
     {
      "bin": "0.2-0.3",
-     "examples": 5,
-     "meanPredicted": 0.2605,
-     "observed": 0.6
-    },
-    {
-     "bin": "0.3-0.4",
-     "examples": 10,
-     "meanPredicted": 0.3572,
+     "examples": 8,
+     "meanPredicted": 0.2657,
      "observed": 0.5
     },
     {
+     "bin": "0.3-0.4",
+     "examples": 11,
+     "meanPredicted": 0.3653,
+     "observed": 0.5455
+    },
+    {
      "bin": "0.4-0.5",
-     "examples": 4,
-     "meanPredicted": 0.4231,
-     "observed": 0.25
+     "examples": 5,
+     "meanPredicted": 0.4738,
+     "observed": 0.6
     },
     {
      "bin": "0.5-0.6",
-     "examples": 12,
-     "meanPredicted": 0.5555,
-     "observed": 0.9167
+     "examples": 6,
+     "meanPredicted": 0.5449,
+     "observed": 0.8333
     },
     {
      "bin": "0.6-0.7",
-     "examples": 7,
-     "meanPredicted": 0.6651,
-     "observed": 1
+     "examples": 12,
+     "meanPredicted": 0.6426,
+     "observed": 0.9167
     },
     {
      "bin": "0.7-0.8",
-     "examples": 9,
-     "meanPredicted": 0.7556,
+     "examples": 10,
+     "meanPredicted": 0.7544,
      "observed": 1
     },
     {
      "bin": "0.8-0.9",
-     "examples": 26,
-     "meanPredicted": 0.8543,
-     "observed": 0.7692
+     "examples": 16,
+     "meanPredicted": 0.8499,
+     "observed": 0.9375
     },
     {
      "bin": "0.9-1",
-     "examples": 1530,
-     "meanPredicted": 0.9939,
-     "observed": 0.9954
+     "examples": 1905,
+     "meanPredicted": 0.9963,
+     "observed": 0.9974
     }
    ]
   }

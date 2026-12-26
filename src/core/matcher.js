@@ -49,6 +49,9 @@ export function probability(model, features) {
 
 const UNIT_FORMS = ['밀리그램', '밀리그람', 'mg', ''];
 
+/** "노바스크정5밀리그람" -> "노바스크정" */
+export const withoutStrength = (name) => name.replace(/\d[\d./:,]*(밀리그[램람]|마이크로그[램람]|mcg|μg|mg|g|그램|%|밀리리터|ml)?$/i, '');
+
 /**
  * The ways a pharmacy system may print a registered name: with or without the ingredient in brackets,
  * the unit written out, abbreviated or left off, "캡슐" or the older "캅셀", with no strength at all.
@@ -66,7 +69,7 @@ export function printedForms(name) {
     add(s, true);
     if (/캡슐|캅셀/.test(s)) add(s.replace(/캡슐|캅셀/g, (w) => (w === '캡슐' ? '캅셀' : '캡슐')), true);
   }
-  const bare = base.replace(/\d[\d./:,]*(밀리그[램람]|마이크로그[램람]|mcg|μg|mg|g|그램|%|밀리리터|ml)?$/i, '');
+  const bare = withoutStrength(base);
   if (bare !== base && [...bare].length >= 3) add(bare, false);
   return [...out].map(([text, strength]) => ({ text, strength }));
 }
@@ -95,10 +98,11 @@ export class Registry {
     this.products = data.products.map((p, id) => {
       const canon = canonical(p[0]);
       const codes = p[3].map((i) => this.codes[i]);
+      const printed = p[0].replace(/\([^()]*\)|\[[^\]]*\]/g, '').replace(/\s+/g, '');
       return {
         id, name: p[0], maker: this.makers[p[1]] || '', kind: p[2],
         codes, group: [...new Set(codes.map(ingredientGroup))].sort().join('+'), atc: p[4] || '',
-        canon, printed: p[0].replace(/\([^()]*\)|\[[^\]]*\]/g, '').replace(/\s+/g, ''), key: toJamo(canon), strengths: strengthTokens(canon), clinicOnly: isClinicInjection(p, codes), grams: 0, forms: null,
+        canon, printed, family: withoutStrength(printed), key: toJamo(canon), strengths: strengthTokens(canon), clinicOnly: isClinicInjection(p, codes), grams: 0, forms: null,
       };
     });
     this._buildIndex();
@@ -216,9 +220,10 @@ export class Registry {
       const here = row.frame(a, b);
       scored = [best, ...contenders.filter((c) => c.product !== best.product).map((c) => this._spellProduct(row, c, here)).filter(Boolean).sort(byRank)];
     }
-    // A handful of names are registered with two compositions. Nobody can tell them apart on a bag, so they
-    // count as one candidate and the codes of both are checked.
-    const sameIngredient = (p) => p.printed === best.product.printed || (best.product.group && p.group ? p.group === best.product.group : p.canon === best.product.canon);
+    // One brand in several strengths is one candidate here, whatever its codes (combination products get a new
+    // code for every strength). So are the handful of names registered with two compositions: nobody can tell
+    // those apart on a bag, and the codes of both are checked.
+    const sameIngredient = (p) => p.family === best.product.family || (best.product.group && p.group ? p.group === best.product.group : p.canon === best.product.canon);
     const rival = scored.find((s) => !sameIngredient(s.product));
     const lead = rival ? best.rank - rival.rank : 12;
 
@@ -299,8 +304,9 @@ export class Registry {
     } else {
       for (const p of this.products) {
         const at = p.key.indexOf(key);
-        if (at < 0) continue;
-        out.push({ product: p, score: (at === 0 ? 2 : 1) + (p.codes.length ? 0.5 : 0) - (p.clinicOnly ? 0.4 : 0) - p.key.length / 1000 });
+        // "와파린" is an ingredient, not a brand: it stands in the brackets behind the name
+        if (at < 0 && !(canon.length >= 3 && p.name.includes('(') && canonical(p.name.slice(p.name.indexOf('(')), { dropParens: false }).includes(canon))) continue;
+        out.push({ product: p, score: (at < 0 ? 0 : at === 0 ? 2 : 1) + (p.canon.startsWith(canon) ? 1 : 0) + (p.codes.length ? 0.5 : 0) - (p.clinicOnly ? 0.4 : 0) - p.key.length / 1000 });
       }
     }
     out.sort((a, b) => b.score - a.score);

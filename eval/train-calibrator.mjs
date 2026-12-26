@@ -34,6 +34,10 @@ function sameLine(text, printed) {
   return common >= 1 || a.length < 3;
 }
 
+/** Every ingredient code of the printed product is among the codes that would be checked. */
+const right = (m, t) => t.productId === m.product.id || (registry.products[t.productId].family === m.product.family && t.codes.every((c) => m.codes.includes(c)))
+  || (m.codes.length > 0 && sig(t.codes) === sig(m.codes) && sameLine(m.read, t.printed));
+
 const examples = [];
 let retakes = 0;
 truth.cases.forEach((c, caseIndex) => {
@@ -43,7 +47,9 @@ truth.cases.forEach((c, caseIndex) => {
     for (const row of rows) for (const m of row.matches) {
       examples.push({
         file: bag.file, confidence: m.confidence, lead: m.lead, contradicted: m.contradicted, retake: quality.retake, x: featureVector(m), fold: caseIndex % 5,
-        y: bag.meds.some((t) => t.productId === m.product.id || (m.codes.length > 0 && sig(t.codes) === sig(m.codes) && sameLine(m.read, t.printed))) ? 1 : 0,
+        y: bag.meds.some((t) => right(m, t)) ? 1 : 0,
+        // is there a medicine at all, and is the right answer among the ones offered? Then the question is worth asking.
+        real: bag.meds.some((t) => right(m, t) || (sameLine(m.read, t.printed) && m.alternatives.slice(0, 3).some((a) => a.product.id === t.productId || a.product.family === registry.products[t.productId].family))),
         text: row.text, read: m.read, name: m.product.name, evidence: m.evidence, letters: m.letters, cut: m.cut, similarity: m.similarity, level: bag.levelName,
       });
     }
@@ -98,11 +104,13 @@ for (const t of ps) {
 }
 const worst = Math.max(0, ...guarded.filter((e) => !e.y && e.p < acceptAt).map((e) => e.p));
 acceptAt = Math.max(acceptAt, worst + (1 - worst) * 0.25);
-// ask: questions should be worth the user's time - at least two in three are about a real medicine
+// ask: questions should be worth the user's time - on photos good enough to keep, at least two in three
+// are about a real medicine
 let askAt = acceptAt;
-for (const t of [...new Set(examples.map((e) => e.p))].sort((a, b) => a - b)) {
-  const asked = examples.filter((e) => e.p >= t && !(e.p >= acceptAt && mayAccept(e)));
-  if (asked.length && asked.filter((e) => e.y).length / asked.length >= 2 / 3) { askAt = t; break; }
+const keepable = examples.filter((e) => !e.retake);
+for (const t of [...new Set(keepable.map((e) => e.p))].sort((a, b) => a - b)) {
+  const asked = keepable.filter((e) => e.p >= t && !(e.p >= acceptAt && mayAccept(e)));
+  if (asked.length && asked.filter((e) => e.real).length / asked.length >= 2 / 3) { askAt = t; break; }
 }
 askAt = Math.min(askAt, acceptAt);
 
@@ -120,7 +128,7 @@ const saved = {
     targetWrongShare: targetWrong,
     outOfFold: {
       accepted: accepted.length, acceptedWrong: accepted.filter((e) => !e.y).length,
-      asked: asked.length, askedAboutARealMedicine: asked.filter((e) => e.y).length,
+      asked: asked.length, askedAboutARealMedicine: asked.filter((e) => e.real).length,
       realMedicinesDropped: examples.filter((e) => e.y && e.p < askAt).length,
       reliability: bins.map((b, i) => ({ bin: `${i / 10}-${(i + 1) / 10}`, examples: b.n, meanPredicted: b.n ? round(b.p / b.n) : null, observed: b.n ? round(b.y / b.n) : null })),
     },

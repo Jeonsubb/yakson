@@ -67,8 +67,7 @@ export function groupRows(boxes) {
  */
 function samePrint(a, b) {
   if (a.product.id === b.product.id) return true;
-  const bare = (m) => m.product.printed.replace(/\d[\d./:,]*(밀리그[램람]|마이크로그[램람]|mcg|μg|mg|g|그램|%|밀리리터|ml)?$/i, '');
-  return bare(a) === bare(b) && (!a.strengthRead || !b.strengthRead);
+  return a.product.family === b.product.family && (!a.strengthRead || !b.strengthRead);
 }
 
 const COLUMN = { perDose: /투약량|투여량|1회량|용량/g, timesPerDay: /횟수|회수/g, days: /일수/g };

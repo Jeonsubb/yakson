@@ -36,7 +36,8 @@ const byLevel = {}; const byTemplate = {};
 const dosing = { perDose: [0, 0], timesPerDay: [0, 0], days: [0, 0] };
 const wrongDose = { perDose: 0, timesPerDay: 0, days: 0 };
 const header = { age: [0, 0, 0], dispensed: [0, 0, 0], pharmacy: [0, 0, 0], phone: [0, 0, 0] };
-const findings = { auto: {}, confirmed: {} };
+const findings = { auto: {}, confirmed: {}, kept: {} };
+const photoSentBack = new Set();
 const wrong = []; const wrongStrength = []; const missedList = []; const reasons = {};
 let msSum = 0; let matchMs = 0;
 
@@ -72,7 +73,7 @@ for (const c of truth.cases) {
     matchMs += performance.now() - t0;
     const buckets = [total, (byLevel[bag.levelName] ||= tally()), (byTemplate[bag.template] ||= tally())];
     const add = (field, n = 1) => { for (const b of buckets) b[field] += n; };
-    add('bags'); add('meds', bag.meds.length); if (quality.retake) add('retake');
+    add('bags'); add('meds', bag.meds.length); if (quality.retake) { add('retake'); photoSentBack.add(bag.file); }
 
     const head = readHeader(rows);
     const headTruth = { age: bag.template === 'table' || bag.template === 'list' ? c.patient.age : null, dispensed: bag.date, pharmacy: bag.pharmacy, phone: bag.phone };
@@ -88,8 +89,11 @@ for (const c of truth.cases) {
       const id = `${bagIndex}:p${k}`;
       const perDay = med.dosing.perDay; const days = med.dosing.days;
       if (m.status === 'accepted') {
-        const hit = left.find((t) => !t.taken && t.productId === m.product.id) || left.find((t) => !t.taken && t.sig === sig(m.codes));
-        const entry = { id, sig: sig(m.codes), codes: m.codes, perDay, days };
+        // When the strength is not legible, or two products carry the very same name, the app checks every
+        // variant. That is right as long as the true ingredient codes are among those checked.
+        const hit = left.find((t) => !t.taken && t.productId === m.product.id) || left.find((t) => !t.taken && t.sig === sig(m.codes)) || left.find((t) => !t.taken && registry.products[t.productId].family === m.product.family && t.codes.every((x) => m.codes.includes(x)));
+        // warnings are compared medicine by medicine, so a correctly read one goes by its true identity
+        const entry = { id, sig: hit ? hit.sig : sig(m.codes), codes: m.codes, perDay, days };
         autoMeds.push(entry); confirmedMeds.push(entry);
         if (hit) {
           hit.taken = true;
@@ -124,6 +128,9 @@ for (const c of truth.cases) {
   });
   const profile = { ageYears: c.patient.age };
   const want = keyed(engine.check(trueMeds, profile), trueMeds);
+  // the bags a user would keep: nobody is shown a result for a photo the app sent back
+  const kept = c.bags.every((bag) => !photoSentBack.has(bag.file));
+  if (kept) scoreFindings(findings.kept, want, keyed(engine.check(confirmedMeds, profile), confirmedMeds));
   scoreFindings(findings.auto, want, keyed(engine.check(autoMeds, profile), autoMeds));
   scoreFindings(findings.confirmed, want, keyed(engine.check(confirmedMeds, profile), confirmedMeds));
 }
@@ -160,6 +167,7 @@ const report = {
     withoutAnyConfirmation: { all: pr(sum(findings.auto)), byType: Object.fromEntries(Object.entries(findings.auto).map(([k, v]) => [k, pr(v)])) },
     afterAnsweringTheQuestions: { all: pr(sum(findings.confirmed)), byType: Object.fromEntries(Object.entries(findings.confirmed).map(([k, v]) => [k, pr(v)])) },
   },
+  warningsWhenEveryPhotoWasGoodEnough: { all: pr(sum(findings.kept)), byType: Object.fromEntries(Object.entries(findings.kept).map(([k, v]) => [k, pr(v)])) },
   secondsPerPhotoInNode: +(msSum / 1000 / total.bags).toFixed(2), matchingMsPerPhoto: +(matchMs / total.bags).toFixed(0),
   wrongAcceptedCases: wrong, wrongStrengthCases: wrongStrength,
 };
