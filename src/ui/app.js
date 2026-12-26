@@ -167,7 +167,7 @@ async function recheck() {
 // ---------------------------------------------------------------- pieces shared by several sections
 
 function searchBox({ label, onPick, onCancel, key, idea }) {
-  const list = h('ul', { class: 'hits', role: 'listbox' });
+  const list = h('ul', { class: 'hits' });
   let token = 0;
   const input = h('input', {
     type: 'search', 'data-key': key, 'aria-label': label, placeholder: t('searchPlaceholder'), autocomplete: 'off', spellcheck: 'false',
@@ -297,16 +297,22 @@ function question(med) {
 const unreadLine = (line) => h('li', { class: 'ask unreadline' }, h('h4', {}, t('unreadTitle')), h('img', { class: 'strip', src: line.strip, alt: line.read }), h('p', { class: 'fine' }, t('unreadHelp')),
   searchBox({ label: t('typeIt'), key: `${line.id}-type`, onPick: (p) => fromUnread(line, p), onCancel: () => drop(line) }));
 
+/** Days for which a bag was dispensed, and how long ago they ended when the rest must be a leftover. */
+function supply(bag) {
+  const days = Math.max(0, ...bag.meds.map((m) => m.dosing.days || 0));
+  const past = daysPastSupply(bag.header, days, state.today);
+  return { days, past: past !== null && past > 3 ? past : 0 };
+}
+
 function bagSheet(bag) {
   const { header } = bag;
-  const days = Math.max(0, ...bag.meds.map((m) => m.dosing.days || 0));
-  const past = daysPastSupply(header, days, state.today);
+  const { days, past } = supply(bag);
   const busy = bag.status !== 'done' && bag.status !== 'error';
   return h('article', { class: 'sheet bag', id: bag.id },
     h('header', {},
       h('h3', {}, t('bag', { n: bag.n }), header.pharmacy && h('span', { lang: 'ko' }, header.pharmacy)),
       h('p', { class: 'meta' }, header.dispensed && t('dispensed', { date: formatDate(header.dispensed) }), header.dispensed && days ? ' ' : null, days ? t('forDays', { days }) : null),
-      past !== null && past > 3 && h('p', { class: 'stampnote' }, t('leftover', { n: past })),
+      past > 0 && h('p', { class: 'stampnote' }, t('leftover', { n: past })),
       h('button', { type: 'button', class: 'quiet', onclick: () => removeBag(bag) }, t('removeBag'))),
     h('div', { class: 'bagbody' },
       photoFigure(bag),
@@ -354,9 +360,8 @@ function cards() {
   };
   for (const f of (state.check && state.check.findings) || []) add(f);
   for (const bag of state.bags) {
-    const days = Math.max(0, ...bag.meds.map((m) => m.dosing.days || 0));
-    const past = daysPastSupply(bag.header, days, state.today);
-    if (bag.status === 'done' && past !== null && past > 3) add({ type: 'leftover', severity: 'note', meds: [], bag, days, past, key: bag.id });
+    const { days, past } = supply(bag);
+    if (bag.status === 'done' && past) add({ type: 'leftover', severity: 'note', meds: [], bag, days, past, key: bag.id });
   }
   for (const m of allMeds()) if (settled(m) && m.product.ended) add({ type: 'ended', severity: 'caution', meds: [m.id], date: m.product.ended });
   const done = state.bags.filter((b) => b.status === 'done');
@@ -446,17 +451,20 @@ function renderCheck() {
     h('div', { class: 'summary', role: 'status' },
       stops ? h('p', { class: 'stop' }, t('summaryStop', { n: stops })) : null,
       cares ? h('p', { class: 'caution' }, t('summaryCare', { n: cares })) : null,
-      !stops && !cares && checked ? h('p', { class: 'clear' }, t('summaryClear', { n: checked })) : null,
+      !stops && !cares && checked ? [h('p', { class: 'clear' }, clearText(checked)), h('p', { class: 'notclear' }, t('notAllClear'))] : null,
       open ? h('p', { class: 'open' }, t(open === 1 ? 'openQuestion' : 'openQuestions', { n: open })) : null,
       busy && h('p', { class: 'fine' }, t('waiting'))),
     list.map(card),
-    h('p', { class: 'fine' }, t('checkedCount', { n: checked }), ' ', uncheckable.length ? t('uncheckable', { names: uncheckable.map((m) => m.product.short).join(', ') }) : null),
+    h('p', { class: 'fine' }, checked === 1 ? t('checkedOne') : t('checkedCount', { n: checked }), ' ', uncheckable.length ? t('uncheckable', { names: uncheckable.map((m) => m.product.short).join(', ') }) : null),
     h('p', { class: 'fine' }, t('clearNote')));
 }
 
+/** "No warning" is not "safe": this line never stands without the next one. */
+const clearText = (n) => (n === 1 ? t('summaryClearOne') : t('summaryClear', { n }));
+
 /** The findings as sentences: what is wrong, about which medicines, what to do. */
 function spokenCheck(list, checked) {
-  if (!list.length) return [t('summaryClear', { n: checked })];
+  if (!list.length) return [clearText(checked), t('notAllClear')];
   return list.flatMap(({ severity, findings, meds }) => findings.slice(0, 2).flatMap((f) => describe(f, meds)).concat(severity === 'stop' ? t('actStop') : severity === 'caution' ? t('actCare') : []));
 }
 function listenButton(list, checked) {
@@ -473,7 +481,7 @@ function renderJump(stops, cares, open, checked = 0) {
   const bar = $('jump');
   bar.hidden = !(stops || cares || open || checked);
   bar.classList.toggle('stop', stops > 0);
-  bar.textContent = stops ? t('summaryStop', { n: stops }) : cares ? t('summaryCare', { n: cares }) : open ? t(open === 1 ? 'jumpOpen' : 'jumpOpens', { n: open }) : t('summaryClear', { n: checked });
+  bar.textContent = stops ? t('summaryStop', { n: stops }) : cares ? t('summaryCare', { n: cares }) : open ? t(open === 1 ? 'jumpOpen' : 'jumpOpens', { n: open }) : clearText(checked);
 }
 
 // ---------------------------------------------------------------- day plan and the page for the pharmacist
@@ -491,7 +499,7 @@ function renderPlan() {
     const parts = d.meal ? [d.mealMinutes ? t('minutes', { n: d.mealMinutes }) : '', t(`meal_${d.meal}`)].filter(Boolean) : [];
     const meal = (lang() === 'ko' ? parts.reverse() : parts).join(' '); // "30 min after eating", "식후 30분"
     const bag = bagOf(m);
-    return h('li', { class: stopped.has(m.id) ? 'askfirst' : null }, h('b', {}, spoken(m)), ' ', amount, ' ', stopped.has(m.id) ? h('em', {}, t('askFirst')) : null, h('span', {}, [d.notDaily ? everyText(d.notDaily) : '', bag ? t('bag', { n: bag.n }) : t('addedByName'), meal].filter(Boolean).join(', ')));
+    return h('li', { class: stopped.has(m.id) ? 'askfirst' : null }, h('b', {}, spoken(m)), ' ', amount, ' ', stopped.has(m.id) ? h('em', {}, t('askFirst')) : null, h('span', {}, [d.notDaily ? everyText(d.notDaily) : '', bag ? t('bag', { n: bag.n }) : t('addedByName'), bag && supply(bag).past ? t('leftoverShort') : '', meal].filter(Boolean).join(', ')));
   };
   const column = (title, list) => h('div', { class: 'slot' }, h('h3', {}, title), h('ul', {}, list.map(item)));
   return mount(el, h('h2', {}, t('plan')), h('p', { class: 'fine' }, t('planHelp'), stopped.size ? [' ', t('planStopped')] : null),

@@ -88,7 +88,9 @@ and 75 of their 89 medicines were accepted correctly. The code in this repositor
 ## Limits
 
 - It is a reading and look-up aid made by students, not a medical device. No pharmacist has reviewed it yet.
-- It knows the official tables and nothing else: no allergies, food, kidney function or medical history.
+- It knows the official tables and nothing else. They list forbidden pairs only: warfarin with aspirin, which needs care but is not
+  forbidden, raises no warning, and the app says that no warning is not an all-clear. No allergies, food, kidney function or medical
+  history either.
 - Most of the testing was done on generated photos. Handwritten bags and text on plastic pouches are not supported.
 - The English reasons are machine drafts. The official Korean text is always shown next to them.
 
@@ -96,14 +98,14 @@ and 75 of their 89 medicines were accepted correctly. The code in this repositor
 
 ```sh
 npm run serve          # http://localhost:8080, no build step and no dependencies
-npm install && npm test  # 66 tests
+npm install && npm test  # 71 tests
 ```
 
 | | |
 | --- | --- |
 | `src/core/` | names, amounts, page layout, matching and the rule engine; plain JavaScript that also runs in Node |
 | `src/ocr/` | what happens before and after the two networks |
-| `src/ui/`, `src/worker.js`, `sw.js` | the page, the worker that does the heavy part, offline use and the security policy |
+| `src/ui/`, `src/worker.js`, `src/find.js`, `sw.js` | the page, the worker that does the heavy part, the typing box, offline use and the security policy |
 | `eval/` | bag generator, evaluation, training of the calibrated model, all results |
 | `scripts/build-data.mjs` | official files to compact tables, with checks |
 

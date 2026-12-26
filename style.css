@@ -169,7 +169,8 @@ h2 { font-size: 1.32rem; letter-spacing: -0.01em; margin-bottom: 6px; }
 .summary p + p { border-top: 1px solid var(--rule); }
 .summary .stop { background: var(--stop); color: #fff; font-size: 1.12rem; }
 .summary .caution { color: var(--care); }
-.summary .clear { color: var(--green); font-size: 1.08rem; }
+.summary .clear { font-size: 1.08rem; }
+.summary .notclear { font-weight: 450; font-size: 0.93rem; }
 .summary .open { background: var(--care-wash); font-weight: 600; font-size: 0.93rem; }
 .summary .fine { font-weight: 400; }
 .card { background: var(--paper); border: 1px solid var(--rule); border-left: 7px solid var(--care); margin-top: 14px; padding: 14px 16px 16px; }

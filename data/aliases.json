@@ -1,5 +1,5 @@
 {
- "note": "Latin-script names people type for medicines sold in Korea, pointing at the Korean registered name. Written by hand; every entry is checked against the registry by test/data.test.js.",
+ "note": "Latin-script names people type for medicines, pointing at the Korean registered name, or at the ingredient where the brand is not sold in Korea. Written by hand, used by the typing box only; test/find.test.js checks every entry against the register.",
  "names": {
   "tylenol": [
    "타이레놀"
@@ -263,7 +263,7 @@
    "발트렉스"
   ],
   "zovirax": [
-   "조비락스"
+   "아시클로버"
   ],
   "viagra": [
    "비아그라"
@@ -330,6 +330,123 @@
   ],
   "levotuss": [
    "레보투스"
+  ],
+  "coumadin": [
+   "쿠파린"
+  ],
+  "lipitor": [
+   "리피토"
+  ],
+  "prozac": [
+   "푸로작"
+  ],
+  "ritalin": [
+   "메틸페니데이트"
+  ],
+  "panadol": [
+   "아세트아미노펜"
+  ],
+  "calpol": [
+   "아세트아미노펜"
+  ],
+  "crocin": [
+   "아세트아미노펜"
+  ],
+  "dolo": [
+   "아세트아미노펜"
+  ],
+  "benadryl": [
+   "디펜히드라민"
+  ],
+  "accutane": [
+   "이소트레티노인"
+  ],
+  "imodium": [
+   "로페라미드"
+  ],
+  "pepcid": [
+   "파모티딘"
+  ],
+  "paxlovid": [
+   "팍스로비드"
+  ],
+  "ozempic": [
+   "오젬픽"
+  ],
+  "wegovy": [
+   "위고비"
+  ],
+  "mounjaro": [
+   "마운자로"
+  ],
+  "saxenda": [
+   "삭센다"
+  ],
+  "albuterol": [
+   "살부타몰"
+  ],
+  "prilosec": [
+   "오메프라졸"
+  ],
+  "prevacid": [
+   "란스톤"
+  ],
+  "humira": [
+   "휴미라"
+  ],
+  "lantus": [
+   "란투스"
+  ],
+  "lasix": [
+   "라식스"
+  ],
+  "sudafed": [
+   "슈다페드"
+  ],
+  "levitra": [
+   "레비트라"
+  ],
+  "imitrex": [
+   "이미그란"
+  ],
+  "imigran": [
+   "이미그란"
+  ],
+  "topamax": [
+   "토파맥스"
+  ],
+  "depakote": [
+   "데파코트"
+  ],
+  "tegretol": [
+   "테그레톨"
+  ],
+  "keppra": [
+   "케프라"
+  ],
+  "dilantin": [
+   "페니토인"
+  ],
+  "remeron": [
+   "레메론"
+  ],
+  "buspar": [
+   "부스파"
+  ],
+  "restasis": [
+   "레스타시스"
+  ],
+  "gleevec": [
+   "글리벡"
+  ],
+  "flagyl": [
+   "메트로니다졸"
+  ],
+  "bactrim": [
+   "셉트린"
+  ],
+  "naprosyn": [
+   "나프록센"
   ]
  }
 }

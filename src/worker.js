@@ -9,11 +9,12 @@ import { DurEngine } from './core/dur.js';
 import { readBag } from './core/bag.js';
 import { readHeader } from './core/header.js';
 import { allIngredients, joinParts } from './core/ingredients.js';
+import { findProducts } from './find.js';
 
 const base = new URL('..', import.meta.url);
 const FILES = [
   ['registry', 'data/registry.json', 3963139], ['dur', 'data/dur.json', 1261049], ['ingredients', 'data/ingredients.json', 709064],
-  ['notes', 'data/notes.en.json', 327078], ['model', 'data/matcher-model.json', 1881], ['aliases', 'data/aliases.json', 4314],
+  ['notes', 'data/notes.en.json', 327078], ['model', 'data/matcher-model.json', 1881], ['aliases', 'data/aliases.json', 5898],
   ['dict', 'models/rec_korean_dict.txt', 47451], ['det', 'models/det.onnx', 4819576], ['rec', 'models/rec_korean.onnx', 13401252],
 ];
 
@@ -152,18 +153,7 @@ function check({ meds, profile }) {
   return out;
 }
 
-function search({ query }) {
-  const q = String(query).trim().toLowerCase();
-  const names = [];
-  // English shelf names that people actually type ("tylenol") -> the Korean registered name
-  for (const [en, ko] of Object.entries(aliases.names)) if (q.length >= 3 && en.startsWith(q)) names.push(...ko);
-  const found = [];
-  const seen = new Set();
-  const add = (list) => { for (const p of list) if (!seen.has(p.id)) { seen.add(p.id); found.push(p); } };
-  for (const ko of names) add(registry.search(ko, partsOf, 6));
-  add(registry.search(query, partsOf, 12));
-  return found.slice(0, 12).map(publicProduct);
-}
+const search = ({ query }) => findProducts(query, { registry, aliases: aliases.names, englishOf: partsOf }).map(publicProduct);
 
 const handlers = { init: () => { ready ||= load(); return ready; }, read, check, search };
 

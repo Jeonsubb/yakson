@@ -30,7 +30,8 @@ planted with something to find: a forbidden pair, a daily limit exceeded, the sa
 
 After test 1 and test 2 the causes of the wrong acceptances were fixed, each with a regression test, and a new set was drawn. After
 test 3 nothing that decides was touched: **the code in this repository is the code that was scored**
-(`git diff c9add77 -- src/core src/ocr models data` is empty).
+(`git diff c9add77 -- src/core src/ocr models data` shows one file, `data/aliases.json`: the English shelf names for the typing box,
+which plays no part in reading a photo).
 
 By quality of the photo, test 3:
 
