@@ -46,9 +46,9 @@ acetaminophen, so the day adds up to 4,975 mg. The limit is 4,000.
 narrow slice of a line, a probability for each of 12,000 characters.
 
 **Names are scored against the pixels.** Reading off the likeliest character per slice often gives a name that does not exist. So Yakson
-turns the question around: how well does the photo support each of the 53,888 registered products? It aligns the names with those
-probabilities ([`lattice.js`](src/core/lattice.js)) and compares the best one with the best one *of another ingredient*
-([`matcher.js`](src/core/matcher.js)).
+turns the question around: which of the 53,888 registered products does the photo support? It takes the names that share letters with
+the line, aligns each of them with those probabilities ([`lattice.js`](src/core/lattice.js)) and compares the best one with the best one
+*of another ingredient* ([`matcher.js`](src/core/matcher.js)).
 
 A case from the test set. The bag says 뉴넥스정, a senna laxative. The network read "뉴백스정", which does not exist. The most similar
 registered name is 뉴빅스정: clopidogrel, a blood thinner. Against the pixels 뉴넥스정 comes first, and 뉴빅스정 is at least 2,000 times less
