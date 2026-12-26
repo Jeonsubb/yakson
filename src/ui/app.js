@@ -336,12 +336,10 @@ async function pick(e) {
   for (const f of files) addPhoto(f);
 }
 
+const SAMPLES = [1, 2, 3].map((n) => new URL(`../../samples/bag${n}.jpg`, import.meta.url));
 async function loadSamples() {
   state.sampled = true;
-  for (const n of [1, 2, 3]) {
-    const blob = await (await fetch(new URL(`../../samples/bag${n}.jpg`, import.meta.url))).blob();
-    addPhoto(blob);
-  }
+  for (const url of SAMPLES) addPhoto(await (await fetch(url)).blob());
 }
 
 // ---------------------------------------------------------------- the check
@@ -544,4 +542,6 @@ renderAll();
 // the bar at the bottom of a phone screen points to the check; once the check is on screen it has done its job
 new IntersectionObserver(([entry]) => $('jump').classList.toggle('there', entry.isIntersecting), { rootMargin: '-20% 0px -20% 0px' }).observe($('check'));
 started = start();
-call('init').catch((error) => { state.error = error.message; renderStatus(); });
+call('init').then(
+  () => { for (const url of SAMPLES) fetch(url).catch(() => {}); }, // the service worker keeps them, so that the three bags can be tried without a connection too
+  (error) => { state.error = error.message; renderStatus(); });
