@@ -1,13 +1,50 @@
+<div align="center">
+
+<img src="icons/icon-192.png" width="64" height="64" alt="Yakson icon">
+
 # Yakson 약손
 
 **Photograph every pill bag in the house. Yakson reads them on your own device and checks the medicines against each other with
 Korea's official drug-safety tables.**
 
-[Open the app](https://jeonsubb.github.io/yakson/) · [Watch the video, 2:46](https://youtu.be/fv9o7XhrLo0) · [How well does it read?](docs/EVALUATION.md) · [Data and licences](docs/DATA.md)
+[Open the app](https://jeonsubb.github.io/yakson/) · [Watch the video, 2:46](https://youtu.be/fv9o7XhrLo0) · [Devpost](https://devpost.com/software/yakson) · [How well does it read?](docs/EVALUATION.md) · [Data and licences](docs/DATA.md)
+
+![ForgeHacks December 2026](https://img.shields.io/badge/ForgeHacks-December%202026-0a6847?style=flat-square)
+![Runs in the browser, works offline](https://img.shields.io/badge/runs%20in%20the%20browser-works%20offline-4f5d56?style=flat-square)
+![ONNX Runtime Web](https://img.shields.io/badge/ONNX%20Runtime%20Web-WebAssembly-4f5d56?style=flat-square)
+![MIT licence](https://img.shields.io/badge/licence-MIT-4f5d56?style=flat-square)
+
+</div>
 
 ![Three pill bags from three pharmacies, and the warning that simvastatin from one and itraconazole from another must not be taken together](docs/screen.jpg)
 
 *Yakson* means "healing hand". It is what Korean parents say while they rub a child's sore belly: "Mom's hand is a healing hand."
+
+> [!NOTE]
+> A reading and look-up aid made by students, not a medical device. No pharmacist has reviewed it yet. See [Limits](#limits).
+
+## Try it
+
+Press **Try it with three sample bags** in the app and answer its one question: the smudge on bag 3 hides 울트라셋정. Then add the medicine
+no prescription system knows about: type `tylenol`, pick the 500 mg tablet, 2 per dose, 4 times a day. 울트라셋 already contains the same
+acetaminophen, so the day adds up to 4,975 mg. The limit is 4,000.
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="25%"><img src="docs/readme/home.jpg" width="200" alt="The first page: who takes these medicines, then buttons to photograph a bag, choose photos or try three sample bags"></td>
+    <td align="center" valign="top" width="25%"><img src="docs/readme/question.jpg" width="200" alt="Bag 3 with a smudged name, and the question: which medicine is this? with 울트라셋정 and three other close names"></td>
+    <td align="center" valign="top" width="25%"><img src="docs/readme/check.jpg" width="200" alt="The warning: do not take simvastatin from bag 1 and itraconazole from bag 2 together, with the official reason and notice number"></td>
+    <td align="center" valign="top" width="25%"><img src="docs/readme/limit.jpg" width="200" alt="The warning: too much acetaminophen in one day, 4,975 mg against an official limit of 4,000 mg, with a button to call the pharmacy"></td>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><sub>Who takes these, then the bags</sub></td>
+    <td align="center" valign="top"><sub>A smudged name: it asks instead of guessing</sub></td>
+    <td align="center" valign="top"><sub>A forbidden pair across two pharmacies</sub></td>
+    <td align="center" valign="top"><sub>Ultracet plus shop Tylenol: 4,975 mg a day</sub></td>
+  </tr>
+</table>
+
+<sub>Captured from the live app on a 390 px wide phone view, with the sample bags. The patients, pharmacies and clinics on them are invented.</sub>
 
 ## Why
 
@@ -33,10 +70,6 @@ painkillers from a third.
 4. **Says what to do**: ask before the next dose, with a button that calls the pharmacy printed on the bag, the official reason and the
    number of the notice it comes from.
 5. **Puts the day on one page**, and a second page in Korean for the pharmacist. It speaks English and Korean, on screen and aloud.
-
-Press **Try it with three sample bags** in the app and answer its one question: the smudge on bag 3 hides 울트라셋정. Then add the medicine
-no prescription system knows about: type `tylenol`, pick the 500 mg tablet, 2 per dose, 4 times a day. 울트라셋 already contains the same
-acetaminophen, so the day adds up to 4,975 mg. The limit is 4,000.
 
 ## How it works
 
@@ -97,12 +130,26 @@ and 75 of their 89 medicines were accepted correctly. The code in this repositor
 - It was tried in one Chromium-based browser on a Mac. What an iPhone refuses, 4 GB of shared memory and sometimes helper threads, was only
   imitated: the app then asks for less memory, or runs on one core. It has not been tried on a real iPhone yet.
 
+## Built with
+
+| Part | What |
+| --- | --- |
+| Reading | PaddleOCR PP-OCRv5 mobile detector and Korean recogniser, as ONNX, used unchanged ([`models/`](models)) |
+| Running them | ONNX Runtime Web 1.31.1 on WebAssembly, inside a module worker ([`src/worker.js`](src/worker.js)) |
+| Matching names | alignment against the registered products and a calibrated logistic regression ([`src/core/`](src/core)) |
+| Warnings | official DUR tables from data.go.kr, turned into compact files by [`scripts/build-data.mjs`](scripts/build-data.mjs) |
+| Page | plain JavaScript modules, no framework and no build step; a service worker for offline use and the security policy ([`sw.js`](sw.js)) |
+| Tests | Node's built-in test runner (`node --test`) |
+
 ## Run it
 
 ```sh
 npm run serve          # http://localhost:8080, no build step and no dependencies
 npm install && npm test  # 76 tests
 ```
+
+<details>
+<summary>What is where</summary>
 
 | | |
 | --- | --- |
@@ -111,6 +158,10 @@ npm install && npm test  # 76 tests
 | `src/ui/`, `src/worker.js`, `src/memory.js`, `src/find.js`, `sw.js` | the page, the worker that does the heavy part, starting up where memory is short, the typing box, offline use and the security policy |
 | `eval/` | bag generator, evaluation, training of the calibrated model, all results |
 | `scripts/build-data.mjs` | official files to compact tables, with checks |
+
+How to repeat the evaluation is at the end of [docs/EVALUATION.md](docs/EVALUATION.md#repeat-it).
+
+</details>
 
 ## How this was made
 
